@@ -23,6 +23,7 @@ import {
 } from "../components/Shared";
 import { api, errorText } from "../api";
 import { relativeDate } from "../lib/workspace.mjs";
+import { getReaderState } from "../lib/paper-reader.mjs";
 
 export default function LibraryView({
   state,
@@ -46,11 +47,17 @@ export default function LibraryView({
   const [grid, setGrid] = useState(kind === "diagram");
   const [sort, setSort] = useState("updated");
   const [monthOnly, setMonthOnly] = useState(initialMonth);
+  const [paperScope, setPaperScope] = useState("all");
   const currentMonth = new Date();
   const docs = state.documents
     .filter(
       (doc) =>
         (!kind || doc.kind === kind) &&
+        (kind !== "paper" ||
+          paperScope === "all" ||
+          (paperScope === "favorites"
+            ? getReaderState(doc.metadata).favorite
+            : getReaderState(doc.metadata).readingStatus === paperScope)) &&
         (filter === "all" || doc.kind === filter) &&
         (project === "all" || doc.projectId === project) &&
         (!monthOnly ||
@@ -96,6 +103,7 @@ export default function LibraryView({
     setFilter("all");
     setProject("all");
     setMonthOnly(false);
+    setPaperScope("all");
   };
 
   return (
@@ -126,6 +134,30 @@ export default function LibraryView({
               : "新建文章"}
         </NewButton>
       </Header>
+      {kind === "paper" && (
+        <div
+          className="paper-library-scopes dashboard-filters"
+          role="group"
+          aria-label="文献阅读筛选"
+        >
+          {[
+            ["all", "全部文献"],
+            ["favorites", "我的收藏"],
+            ["unread", "待读"],
+            ["reading", "阅读中"],
+            ["done", "已读完"],
+          ].map(([value, label]) => (
+            <button
+              key={value}
+              className={paperScope === value ? "active" : ""}
+              aria-pressed={paperScope === value}
+              onClick={() => setPaperScope(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="library-toolbar">
         <div className="tabs">
           {filters.map(([id, label]) => (

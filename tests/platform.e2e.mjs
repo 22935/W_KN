@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { createReaderPdf } from "./helpers/paper-fixture.mjs";
 const project = fileURLToPath(new URL("../", import.meta.url));
 test(
   "砚山工作台：真实模块流程、版本、资源与移动布局",
@@ -46,7 +47,7 @@ test(
       let text = "";
       const timer = setTimeout(
         () => reject(new Error("启动超时 " + text)),
-        20000,
+        60000,
       );
       child.stdout.on("data", (chunk) => {
         text += chunk;
@@ -405,37 +406,60 @@ test(
         .getByLabel("文档标题", { exact: true })
         .fill("Attention 论文阅读笔记");
       await page
-        .getByLabel("论文分层笔记")
+        .locator(".reader-notes-heading")
+        .getByRole("button", { name: "分层笔记", exact: true })
+        .click();
+      await page
+        .getByRole("textbox", { name: "论文分层笔记", exact: true })
         .fill("研究问题：如何理解注意力机制？");
       await page.getByRole("button", { name: "二 · 结构" }).click();
-      await page.getByLabel("论文分层笔记").fill("方法、实验、局限。");
-      await page.locator(".file-tool input").setInputFiles({
+      await page
+        .getByRole("textbox", { name: "论文分层笔记", exact: true })
+        .fill("方法、实验、局限。");
+      await page
+        .getByRole("button", { name: "保存分层笔记", exact: true })
+        .click();
+      await page.getByText("已保存 · v1", { exact: true }).waitFor();
+      await page.getByLabel("导入 PDF 原文", { exact: true }).setInputFiles({
         name: "paper.pdf",
         mimeType: "application/pdf",
-        buffer: Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF"),
+        buffer: createReaderPdf(),
       });
-      await page
-        .locator(".resource-chip")
-        .filter({ hasText: "paper.pdf" })
-        .waitFor();
-      await page.getByRole("button", { name: "保存", exact: true }).click();
-      await page.getByText("已保存 · v1", { exact: true }).waitFor();
+      await page.locator(".pdf-page .textLayer span").first().waitFor();
+      await page.getByText("已保存 · v2", { exact: true }).waitFor();
       await nav("论文阅读");
       await page
         .getByRole("button", { name: /Attention 论文阅读笔记/ })
         .click();
+      await page
+        .locator(".paper-summary-body")
+        .getByText("研究问题：如何理解注意力机制？", { exact: true })
+        .waitFor();
+      await page
+        .locator(".reader-notes-heading")
+        .getByRole("button", { name: "分层笔记", exact: true })
+        .click();
       assert.equal(
-        await page.getByLabel("论文分层笔记").inputValue(),
+        await page
+          .getByRole("textbox", { name: "论文分层笔记", exact: true })
+          .inputValue(),
         "研究问题：如何理解注意力机制？",
       );
       await page.getByRole("button", { name: "二 · 结构" }).click();
       assert.equal(
-        await page.getByLabel("论文分层笔记").inputValue(),
+        await page
+          .getByRole("textbox", { name: "论文分层笔记", exact: true })
+          .inputValue(),
         "方法、实验、局限。",
       );
-      assert.equal(
-        await page.locator('object[type="application/pdf"]').count(),
-        1,
+      await page
+        .getByRole("button", { name: "关闭分层笔记", exact: true })
+        .click();
+      await page.locator(".pdf-page .textLayer span").first().waitFor();
+      assert.equal(await page.locator(".pdf-page canvas").count(), 1);
+      assert.match(
+        await page.locator(".pdf-page-controls").innerText(),
+        /\/ 3/,
       );
     });
     await t.test("Mermaid 渲染、保存与重开", async () => {

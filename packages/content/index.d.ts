@@ -1,4 +1,45 @@
 export type DocumentKind = "article" | "note" | "paper" | "diagram";
+export interface PaperNote {
+  id: string;
+  title: string;
+  content: string;
+  quote: string;
+  page?: number;
+  assetId?: string;
+  color: "green" | "orange" | "slate";
+  kind: "note" | "translation";
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+export interface PaperBookmark {
+  id: string;
+  assetId: string;
+  page: number;
+  label: string;
+}
+export interface PaperReaderState {
+  schemaVersion: 1;
+  favorite: boolean;
+  readingStatus: "unread" | "reading" | "done";
+  pdfAssetId: string | null;
+  lastPage: number;
+  publication: string;
+  itemType:
+    | "journalArticle"
+    | "conferencePaper"
+    | "preprint"
+    | "book"
+    | "thesis"
+    | "report"
+    | "document";
+  volume: string;
+  issue: string;
+  pages: string;
+  language: string;
+  notes: PaperNote[];
+  bookmarks: PaperBookmark[];
+}
 export interface DocumentMetadata {
   date?: string;
   category?: string;
@@ -13,6 +54,7 @@ export interface DocumentMetadata {
   overview?: string;
   structure?: string;
   reading?: string;
+  reader?: PaperReaderState;
 }
 export interface ContentDocument {
   id: string;

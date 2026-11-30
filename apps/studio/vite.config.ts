@@ -1,7 +1,8 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { localPdfAssets } from "./pdf-assets";
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), localPdfAssets()],
   server: {
     port: 5173,
     strictPort: true,

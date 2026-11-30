@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ArrowUpRight,
   BookOpen,
@@ -48,6 +55,7 @@ const navigation = [
   ["publish", "发布中心", Send],
   ["settings", "设置", Settings],
 ] as const;
+const PaperReader = lazy(() => import("./views/PaperReader"));
 
 const initialTheme = () => {
   try {
@@ -207,23 +215,23 @@ export default function App() {
   };
   const open = (doc: ContentDocument) => {
     if (!canLeave()) return;
-    if (view !== "editor") origin.current = view;
+    if (view !== "editor" && view !== "reader") origin.current = view;
     dirty.current = false;
     setSelection(doc);
     setKind(doc.kind);
-    setView("editor");
+    setView(doc.kind === "paper" ? "reader" : "editor");
     setNonce((value) => value + 1);
     setSearchOpen(false);
     setMenu(false);
   };
   const onNew = (value = "article", body?: string) => {
     if (!canLeave()) return;
-    if (view !== "editor") origin.current = view;
+    if (view !== "editor" && view !== "reader") origin.current = view;
     dirty.current = false;
     setSelection(null);
     setTemplateBody(body || "");
     setKind(value as ContentDocument["kind"]);
-    setView("editor");
+    setView(value === "paper" ? "reader" : "editor");
     setNonce((number) => number + 1);
     setSearchOpen(false);
     setCreationOpen(false);
@@ -279,11 +287,13 @@ export default function App() {
 
   const common = { state, reload, notify, open };
   const title =
-    view === "editor"
-      ? kindLabels[kind]
-      : view === "ai"
-        ? "AI 辅助"
-        : navigation.find(([id]) => id === view)?.[1];
+    view === "reader"
+      ? "论文阅读"
+      : view === "editor"
+        ? kindLabels[kind]
+        : view === "ai"
+          ? "AI 辅助"
+          : navigation.find(([id]) => id === view)?.[1];
 
   return (
     <>
@@ -324,11 +334,17 @@ export default function App() {
             <button
               key={id}
               className={
-                view === id || (id === "library" && view === "editor")
+                view === id ||
+                (id === "library" && view === "editor") ||
+                (id === "papers" && view === "reader")
                   ? "active"
                   : ""
               }
-              aria-current={view === id ? "page" : undefined}
+              aria-current={
+                view === id || (id === "papers" && view === "reader")
+                  ? "page"
+                  : undefined
+              }
               onClick={() => {
                 if (id === "library") setLibraryProject("all");
                 navigate(id);
@@ -382,7 +398,7 @@ export default function App() {
         </div>
       </aside>
       <div className={"workspace view-" + view} inert={menu || undefined}>
-        {view === "overview" && (
+        {(view === "overview" || view === "reader") && (
           <Landscape className="workspace-horizon" architectural />
         )}
         <header className="topbar">
@@ -394,7 +410,7 @@ export default function App() {
           >
             <Menu size={22} />
           </button>
-          {view !== "overview" && (
+          {view !== "overview" && view !== "reader" && (
             <span className="breadcrumb">
               <button onClick={() => navigate("overview")}>工作台</button>
               <span>/</span>
@@ -456,7 +472,14 @@ export default function App() {
         )}
         <main
           id="workspace-main"
-          className={"main-content " + (view === "editor" ? "is-editor" : "")}
+          className={
+            "main-content " +
+            (view === "editor"
+              ? "is-editor"
+              : view === "reader"
+                ? "is-reader"
+                : "")
+          }
         >
           {view === "overview" && (
             <Overview
@@ -510,6 +533,24 @@ export default function App() {
               }
             />
           )}
+          {view === "reader" && (
+            <Suspense
+              fallback={
+                <div className="reader-workspace-loading">
+                  <BookOpen size={28} />
+                  <p>正在打开阅读空间…</p>
+                </div>
+              }
+            >
+              <PaperReader
+                key={nonce}
+                {...common}
+                initial={selection}
+                setDirty={setDirty}
+                onBack={() => navigate(origin.current, false)}
+              />
+            </Suspense>
+          )}
           {view === "resources" && (
             <Resources
               {...common}
@@ -533,7 +574,7 @@ export default function App() {
             <SettingsView {...common} setDirty={setDirty} />
           )}
         </main>
-        {view !== "editor" && (
+        {view !== "editor" && view !== "reader" && (
           <footer className="workspace-footer">
             <span>{state.site.name} · 汇聚思考，成就创作</span>
             <span>

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { paperReaderSchema } from "./paper.mjs";
+export { paperReaderSchema, paperNoteSchema } from "./paper.mjs";
 export const SCHEMA_VERSION = 1;
 export const kinds = ["article", "note", "paper", "diagram"];
 const text = z.string().max(2000000);
@@ -27,6 +29,7 @@ export const documentSchema = z.object({
       overview: text.optional(),
       structure: text.optional(),
       reading: text.optional(),
+      reader: paperReaderSchema.optional(),
     })
     .default({}),
 });
@@ -103,6 +106,7 @@ export const annotationSchema = z.object({
   body: text,
 });
 export function toLegacy(doc, assets = []) {
+  const { reader: _privateReadingData, ...publicMetadata } = doc.metadata;
   let body = doc.body;
   for (const asset of assets) {
     if (!asset.mime?.startsWith("image/")) continue;
@@ -112,7 +116,7 @@ export function toLegacy(doc, assets = []) {
     );
   }
   return {
-    ...doc.metadata,
+    ...publicMetadata,
     title: doc.title,
     body,
     description: doc.description,

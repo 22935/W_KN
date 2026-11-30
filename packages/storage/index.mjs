@@ -69,15 +69,22 @@ export async function openPlatform(directory) {
     }
     function saveDocument(input, id, expected) {
       const value = documentSchema.parse(input);
+      const reading = value.metadata.reader;
       const linked = [
         value.body,
         ...["overview", "structure", "reading"].map(
           (key) => value.metadata[key] || "",
         ),
+        ...(reading?.notes || []).map((note) => note.content),
       ].join("\n");
       value.assetIds = [
         ...new Set([
           ...value.assetIds,
+          ...(reading?.pdfAssetId ? [reading.pdfAssetId] : []),
+          ...(reading?.bookmarks || []).map((bookmark) => bookmark.assetId),
+          ...(reading?.notes || []).flatMap((note) =>
+            note.assetId ? [note.assetId] : [],
+          ),
           ...Array.from(
             linked.matchAll(/\/api\/v1\/assets\/([a-f0-9-]+)\/file/g),
             (match) => match[1],
@@ -88,6 +95,17 @@ export async function openPlatform(directory) {
         throw failure("关联项目不存在");
       for (const assetId of value.assetIds)
         if (!get("asset", assetId)) throw failure("引用的资源不存在");
+      const pageAssets = [
+        reading?.pdfAssetId,
+        ...(reading?.bookmarks || []).map((item) => item.assetId),
+        ...(reading?.notes || []).map((item) => item.assetId),
+      ].filter(Boolean);
+      if (
+        pageAssets.some(
+          (assetId) => get("asset", assetId)?.mime !== "application/pdf",
+        )
+      )
+        throw failure("页码定位必须关联 PDF 资源");
       const old = id ? get("document", id) : null;
       return save(
         "document",

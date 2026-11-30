@@ -170,6 +170,7 @@ export async function mountPlatform(app, { store, root }) {
         site: p.setting("site", defaultSite),
         capabilities: {
           storage: "sqlite",
+          pdf: "pdfjs-reader",
           mode: "local",
           ai: "manual",
           latex: false,

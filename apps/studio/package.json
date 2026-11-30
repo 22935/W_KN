@@ -9,13 +9,14 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@yanshan/content": "*",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
+    "@yanshan/content": "*",
     "katex": "^0.16.27",
     "lucide-react": "^0.468.0",
     "mermaid": "^11.4.0",
+    "pdfjs-dist": "5.7.284",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
