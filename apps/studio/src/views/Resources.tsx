@@ -9,6 +9,9 @@ import {
   LayoutGrid,
   List,
   Copy,
+  CircleCheck,
+  CircleAlert,
+  X,
 } from "lucide-react";
 import type { ViewProps } from "../types";
 import { Header, Button, Empty, SearchField } from "../components/Shared";
@@ -23,6 +26,9 @@ export default function Resources({
   const [search, setSearch] = useState("");
   const [list, setList] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [importResults, setImportResults] = useState<
+    { name: string; error: string | null }[]
+  >([]);
   const assets = state.assets.filter((a) =>
     (a.name + a.mime).toLowerCase().includes(search.toLowerCase()),
   );
@@ -30,10 +36,23 @@ export default function Resources({
     <>
       <Header
         eyebrow="A LIBRARY OF POSSIBILITIES"
-        title="一物一用，皆可成章"
+        title="资源与模板"
         description="图片、论文原文、图解源文件与写作模板，都有自己的位置。"
       >
-        <label className={`button ${busy ? "disabled" : ""}`}>
+        <label
+          className={`button ${busy ? "disabled" : ""}`}
+          role="button"
+          aria-disabled={busy}
+          tabIndex={busy ? -1 : 0}
+          onKeyDown={(event) => {
+            if (!busy && (event.key === "Enter" || event.key === " ")) {
+              event.preventDefault();
+              event.currentTarget
+                .querySelector<HTMLInputElement>("input")
+                ?.click();
+            }
+          }}
+        >
           <Upload size={16} />
           {busy ? "正在导入…" : "导入资源"}
           <input
@@ -45,12 +64,36 @@ export default function Resources({
               const files = Array.from(e.target.files || []);
               e.target.value = "";
               setBusy(true);
+              setImportResults([]);
+              let imported = 0;
+              const failures: string[] = [];
               try {
-                for (const file of files) await upload(file);
-                await reload();
-                notify(`已导入 ${files.length} 份资源`);
+                for (const file of files) {
+                  try {
+                    await upload(file);
+                    imported++;
+                    setImportResults((results) => [
+                      ...results,
+                      { name: file.name, error: null },
+                    ]);
+                  } catch (error) {
+                    failures.push(`${file.name}：${errorText(error)}`);
+                    setImportResults((results) => [
+                      ...results,
+                      { name: file.name, error: errorText(error) },
+                    ]);
+                  }
+                }
+                if (imported) await reload();
+                notify(
+                  failures.length
+                    ? `已导入 ${imported} 份，${failures.length} 份失败：${failures.join("；")}`
+                    : `已导入 ${imported} 份资源`,
+                );
               } catch (error) {
-                notify(errorText(error));
+                notify(
+                  `已上传 ${imported} 份，但列表刷新失败：${errorText(error)}`,
+                );
               } finally {
                 setBusy(false);
               }
@@ -58,6 +101,46 @@ export default function Resources({
           />
         </label>
       </Header>
+      {importResults.length > 0 && (
+        <section className="import-report" aria-label="资源导入结果">
+          <div className="import-report-heading">
+            <strong>本次导入</strong>
+            <span>
+              {importResults.filter((result) => !result.error).length} 份成功 ·{" "}
+              {importResults.filter((result) => result.error).length} 份失败
+            </span>
+            <button
+              className="icon-button"
+              aria-label="关闭导入结果"
+              disabled={busy}
+              onClick={() => setImportResults([])}
+            >
+              <X size={16} />
+            </button>
+          </div>
+          <ul>
+            {importResults.map((result, index) => (
+              <li
+                className={result.error ? "has-error" : ""}
+                key={result.name + index}
+              >
+                {result.error ? (
+                  <CircleAlert size={16} />
+                ) : (
+                  <CircleCheck size={16} />
+                )}
+                <span>
+                  <strong>{result.name}</strong>
+                  <small>{result.error || "已导入资源库"}</small>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {importResults.some((result) => result.error) && (
+            <p>成功文件已保留，请重新选择失败的文件进行重试。</p>
+          )}
+        </section>
+      )}
       <div className="library-toolbar">
         <div className="tabs">
           <button

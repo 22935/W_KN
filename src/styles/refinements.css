@@ -1,4 +1,5 @@
 /* Paper, ink and restrained depth. Components share the same surface language. */
+/* Public pages use the same semantic palette as the private studio. */
 :root{--card:color-mix(in srgb,var(--paper) 83%,white);--edge-light:#fff9;--shadow-ink:40,58,50;--radius:8px}
 :root[data-theme=dark]{--card:#1b2a22;--edge-light:#ffffff09;--shadow-ink:0,0,0}
 body{background-image:radial-gradient(ellipse at 80% 0%,#98a8890c,transparent 55%),url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.87' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath filter='url(%23n)' opacity='.035' d='M0 0h180v180H0z'/%3E%3C/svg%3E");background-attachment:fixed}
@@ -67,3 +68,13 @@ body{background-image:radial-gradient(ellipse at 80% 0%,#98a8890c,transparent 55
 .main-nav{margin-left:0;gap:25px}.main-nav a{font-size:13px}.hero h1{font-size:clamp(36px,4vw,59px);letter-spacing:2px}.catalog-posts{padding-block:24px 50px}.catalog-empty{text-align:center;padding:65px 20px;border-block:1px solid var(--line);margin:25px 0}.catalog-empty>span{font:40px var(--serif);color:var(--accent)}.catalog-empty h2{font-size:25px;margin:20px 0 15px}.catalog-empty p{font-size:13px;color:var(--muted);line-height:2;margin-bottom:28px}.catalog-note{display:flex;justify-content:space-between;align-items:center;gap:30px;padding:25px 0;border-top:1px solid var(--line);color:var(--muted);font-size:11px}.catalog-note p{max-width:690px;line-height:2}
 @media(max-width:1100px){.main-nav{gap:18px}.main-nav a{font-size:12px}}
 @media(max-width:760px){.main-nav{gap:23px}.main-nav a{font-size:11px}.hero h1{font-size:39px;letter-spacing:1px}.catalog-note{display:block}.catalog-note .text-link{margin-top:15px}.catalog-empty h2{font-size:21px}.catalog-empty p{font-size:12px}}
+
+/* Shared studio palette, adapted to public reading surfaces. */
+:root { --card: var(--surface); --shadow-ink: 39, 53, 55; }
+:root[data-theme=dark] { --card: var(--surface); --shadow-ink: 0, 0, 0; }
+.primary-button { background: var(--action); color: var(--on-action); border-color: var(--action); }
+.primary-button:hover { background: var(--action-hover); color: var(--on-action); border-color: var(--action-hover); }
+.search-dialog { background: var(--surface); border-radius: 12px; }
+.category-tab.active { background: var(--action); color: var(--on-action); }
+.post-card { background: var(--surface); }
+.prose { font-size: 17px; }

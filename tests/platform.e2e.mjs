@@ -75,27 +75,123 @@ test(
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("dialog", (d) => d.accept());
     await mkdir(join(project, "test-results"), { recursive: true });
+    const newArticle = async () => {
+      await page.locator(".new-content-button").click();
+      await page
+        .getByRole("dialog", { name: "新建内容", exact: true })
+        .getByRole("button", { name: /^文章/ })
+        .click();
+    };
     const nav = async (name) => {
       if (await page.locator(".mobile-menu").isVisible())
         await page
           .getByRole("button", { name: "打开导航", exact: true })
           .click();
       await page
-        .getByRole("navigation", { name: "工作台导航" })
+        .locator(".sidebar")
         .getByRole("button", { name, exact: false })
         .click();
     };
     await page.goto(url);
-    await page
-      .getByRole("heading", { name: "心有所思，" })
-      .waitFor()
-      .catch(() => page.locator(".overview-intro").waitFor());
+    await page.getByRole("heading", { name: /你好，研究者/ }).waitFor();
     await page.screenshot({
       path: join(project, "test-results/yanshan-overview.png"),
       fullPage: true,
     });
+    await t.test("首页真实统计、类型筛选、详情与键盘命令", async () => {
+      const total = await page.evaluate(async () => {
+        const headers = {
+          Authorization: "Bearer " + sessionStorage.getItem("wkn-session"),
+        };
+        const current = await (
+          await fetch("/api/v1/state", { headers })
+        ).json();
+        return current.documents.filter((doc) => !doc.metadata.sample).length;
+      });
+      assert.equal(
+        await page
+          .locator(".dashboard-metric")
+          .first()
+          .locator("strong")
+          .innerText(),
+        String(total),
+      );
+      await page
+        .getByRole("group", { name: "最近内容类型" })
+        .getByRole("button", { name: "笔记", exact: true })
+        .click();
+      for (const kind of await page
+        .locator(".recent-list .kind-badge")
+        .allTextContents())
+        assert.equal(kind, "笔记");
+      await page
+        .getByRole("group", { name: "最近内容类型" })
+        .getByRole("button", { name: "全部", exact: true })
+        .click();
+      if (total) {
+        await page.locator(".recent-more").first().click();
+        await page.getByRole("dialog", { name: "内容详情" }).waitFor();
+        await page.getByRole("button", { name: "关闭详情" }).click();
+      }
+      await page.keyboard.press("Control+k");
+      await page
+        .getByRole("textbox", { name: "搜索内容与命令" })
+        .fill("不存在的内容-查找验收");
+      await page.getByText("没有找到相关内容", { exact: true }).waitFor();
+      await page
+        .getByRole("textbox", { name: "搜索内容与命令" })
+        .fill("新建笔记");
+      await page.keyboard.press("Enter");
+      await page.getByLabel("文档标题", { exact: true }).waitFor();
+      await nav("工作台");
+    });
+    await t.test("项目跳转、内容列表、排序与零结果恢复", async () => {
+      await nav("内容库");
+      await page.getByLabel("新项目名称").fill("前端验收研究项目");
+      await page.getByRole("button", { name: "创建项目", exact: true }).click();
+      await page
+        .locator(".project-rail")
+        .locator(".project-item > button:first-child")
+        .filter({ hasText: "前端验收研究项目" })
+        .waitFor();
+      await nav("工作台");
+      await page
+        .getByRole("group", { name: "最近内容类型" })
+        .getByRole("button", { name: "项目", exact: true })
+        .click();
+      await page
+        .locator(".recent-open")
+        .filter({ hasText: "前端验收研究项目" })
+        .click();
+      await page
+        .getByRole("heading", { name: "前端验收研究项目", exact: true })
+        .waitFor();
+      await nav("内容库");
+      await page.getByRole("button", { name: "网格视图", exact: true }).click();
+      await page.locator(".document-card").first().waitFor();
+      await page.getByRole("button", { name: "列表视图", exact: true }).click();
+      await page.getByLabel("内容排序").selectOption("title");
+      await page
+        .getByPlaceholder("筛选标题、标签与摘要")
+        .fill("未出现过的内容-过滤");
+      await page.getByRole("heading", { name: "没有符合条件的内容" }).waitFor();
+      await page.getByRole("button", { name: "清空筛选", exact: true }).click();
+      await page.locator(".library-list-row").first().waitFor();
+      await page.screenshot({
+        path: join(project, "test-results/yanshan-library.png"),
+        fullPage: true,
+      });
+      await nav("工作台");
+      await page
+        .locator(".dashboard-metric")
+        .filter({ hasText: "本月更新" })
+        .click();
+      await page.getByRole("button", { name: "清除本月更新筛选" }).waitFor();
+      await page.getByRole("button", { name: "清除本月更新筛选" }).click();
+      await nav("工作台");
+    });
     await t.test("文章写作、公式预览、保存与版本快照", async () => {
-      await page.getByRole("button", { name: "开始一篇新作" }).click();
+      await newArticle();
       await page.getByLabel("文档标题", { exact: true }).fill("砚山验收文章");
       await page
         .getByLabel("正文源码", { exact: true })
@@ -161,7 +257,7 @@ test(
       );
     });
     await t.test("组件画布保留源码、公式图解、排序撤销与保存重开", async () => {
-      await nav("落笔写作");
+      await newArticle();
       await page.getByLabel("文档标题", { exact: true }).fill("组件画布验收");
       const source =
         "## 研究问题\n\n保留 **强调** 与 $x$ 的段落。\n\n$$\nx^2\n$$\n\n```mermaid\nflowchart LR\n A-->B\n```\n\n| 指标 | 值 |\n| --- | --- |\n| loss | 0.1 |\n";
@@ -303,7 +399,7 @@ test(
       await page.setViewportSize({ width: 1440, height: 1000 });
     });
     await t.test("论文三层笔记与 PDF 资源", async () => {
-      await nav("论文书架");
+      await nav("论文阅读");
       await page.getByRole("button", { name: "记录论文" }).click();
       await page
         .getByLabel("文档标题", { exact: true })
@@ -324,7 +420,7 @@ test(
         .waitFor();
       await page.getByRole("button", { name: "保存", exact: true }).click();
       await page.getByText("已保存 · v1", { exact: true }).waitFor();
-      await nav("论文书架");
+      await nav("论文阅读");
       await page
         .getByRole("button", { name: /Attention 论文阅读笔记/ })
         .click();
@@ -343,13 +439,13 @@ test(
       );
     });
     await t.test("Mermaid 渲染、保存与重开", async () => {
-      await nav("图解工坊");
+      await nav("图解");
       await page.getByRole("button", { name: "新建图解" }).click();
       await page.getByLabel("文档标题", { exact: true }).fill("模型训练流程图");
       await page.locator(".diagram-preview svg").waitFor();
       await page.getByRole("button", { name: "保存", exact: true }).click();
       await page.getByText("已保存 · v1", { exact: true }).waitFor();
-      await nav("图解工坊");
+      await nav("图解");
       await page.getByRole("button", { name: /模型训练流程图/ }).click();
       await page.locator(".diagram-preview svg").waitFor();
       await page.screenshot({
@@ -358,7 +454,7 @@ test(
       });
     });
     await t.test("AI 手动结果与模板归档", async () => {
-      await nav("AI 助手");
+      await nav("AI 辅助");
       await page.getByLabel("记录名称").fill("段落学术润色");
       await page.getByLabel("输入内容", { exact: true }).fill("需要润色的原文");
       await page
@@ -379,6 +475,61 @@ test(
       await page.getByRole("button", { name: /模板集/ }).click();
       await page.getByRole("heading", { name: "我的论文润色模板" }).waitFor();
     });
+    await t.test("批量导入保留成功资源，明确报告失败文件", async () => {
+      await page.getByRole("button", { name: /资源文件/ }).click();
+      await page.locator(".page-heading input[type=file]").setInputFiles([
+        {
+          name: "partial-success.md",
+          mimeType: "text/markdown",
+          buffer: Buffer.from("# 真实成功的上传"),
+        },
+        {
+          name: "partial-invalid.pdf",
+          mimeType: "application/pdf",
+          buffer: Buffer.from("not-a-pdf"),
+        },
+      ]);
+      await page
+        .locator(".asset-card")
+        .filter({ hasText: "partial-success.md" })
+        .waitFor();
+      await page
+        .locator(".notice")
+        .getByText(/已导入 1 份，1 份失败/)
+        .waitFor();
+      await page.locator(".notice button").click();
+      await page
+        .getByRole("region", { name: "资源导入结果" })
+        .getByText("partial-invalid.pdf", { exact: true })
+        .waitFor();
+    });
+    await t.test("断连反馈与平板布局", async () => {
+      await nav("工作台");
+      await page.route("**/api/v1/state", (route) => route.abort("failed"));
+      await page.getByRole("button", { name: "刷新数据", exact: true }).click();
+      await page.locator(".connection-banner").waitFor();
+      await page.unroute("**/api/v1/state");
+      await page
+        .locator(".connection-banner")
+        .getByRole("button", { name: /重新连接/ })
+        .click();
+      await page.locator(".connection-banner").waitFor({ state: "hidden" });
+      for (const width of [1024, 768]) {
+        await page.setViewportSize({ width, height: 1000 });
+        assert.equal(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth > innerWidth,
+          ),
+          false,
+          width + "px 首页不应溢出",
+        );
+        await page.screenshot({
+          path: join(project, "test-results/yanshan-" + width + ".png"),
+          fullPage: true,
+        });
+      }
+      await page.setViewportSize({ width: 1440, height: 1000 });
+    });
     await t.test("会话、主题、手机导航与横向溢出", async () => {
       await page.getByRole("button", { name: "切换主题", exact: true }).click();
       assert.equal(
@@ -387,6 +538,10 @@ test(
       );
       await page.reload();
       await page.locator(".overview-intro").waitFor();
+      await page.screenshot({
+        path: join(project, "test-results/yanshan-overview-dark.png"),
+        fullPage: true,
+      });
       assert.equal(
         await page.locator("html").getAttribute("data-theme"),
         "dark",
@@ -394,14 +549,14 @@ test(
       await page.getByRole("button", { name: "切换主题", exact: true }).click();
       await page.setViewportSize({ width: 375, height: 812 });
       for (const name of [
-        "书斋总览",
+        "工作台",
         "内容库",
-        "论文书架",
-        "图解工坊",
+        "论文阅读",
+        "图解",
         "资源与模板",
-        "AI 助手",
+        "AI 辅助",
         "发布中心",
-        "偏好设置",
+        "设置",
       ]) {
         await nav(name);
         await page.waitForTimeout(100);
@@ -413,7 +568,7 @@ test(
           name + " 不应横向溢出",
         );
       }
-      await nav("书斋总览");
+      await nav("工作台");
       await page.waitForFunction(
         () =>
           document.querySelector(".sidebar").getBoundingClientRect().right <= 1,

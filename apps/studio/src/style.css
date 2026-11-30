@@ -284,12 +284,6 @@ label.button input,
   color: var(--muted);
   margin-top: 8px;
 }
-.nav-caption {
-  font-size: 8px;
-  letter-spacing: 1.1px;
-  color: var(--muted);
-  margin: 45px 12px 16px;
-}
 .sidebar nav {
   display: flex;
   flex-direction: column;
@@ -330,18 +324,6 @@ label.button input,
   margin-left: auto;
   color: var(--muted);
 }
-.new-dot {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--accent);
-  margin-left: auto;
-}
-.nav-divider {
-  height: 1px;
-  background: var(--line-soft);
-  margin: 16px 12px;
-}
 .sidebar-bottom {
   margin-top: auto;
   padding: 30px 12px 0;
@@ -369,14 +351,6 @@ label.button input,
   margin-top: 30px;
   position: relative;
   z-index: 1;
-}
-.sidebar-decoration {
-  position: absolute;
-  bottom: -36px;
-  right: -20px;
-  font: 130px var(--serif);
-  color: var(--green);
-  opacity: 0.055;
 }
 .workspace {
   margin-left: 224px;
@@ -573,149 +547,6 @@ label.button input,
   line-height: 1.9;
   margin-bottom: 18px;
 }
-.overview-intro {
-  display: grid;
-  grid-template-columns: 1fr 1.2fr;
-  gap: 30px;
-  min-height: 326px;
-  align-items: center;
-  padding: 0 0 30px;
-  position: relative;
-}
-.overview-intro h1 {
-  font-size: clamp(38px, 3.2vw, 53px);
-  line-height: 1.5;
-  letter-spacing: 4px;
-  margin-top: 14px;
-  position: relative;
-  white-space: nowrap;
-}
-.overview-intro h1 span {
-  color: var(--green);
-}
-.overview-intro h1 sup {
-  font-size: 9px;
-  line-height: 1.3;
-  letter-spacing: 1px;
-  color: var(--accent);
-  border: 1px solid var(--accent);
-  padding: 4px 3px;
-  display: inline-block;
-  vertical-align: top;
-  margin: 13px 0 0 12px;
-  transform: rotate(3deg);
-}
-.overview-intro > div > p:not(.eyebrow) {
-  font-size: 12px;
-  line-height: 2.1;
-  color: var(--muted);
-  margin-top: 15px;
-  letter-spacing: 0.5px;
-}
-.overview-intro .button {
-  margin-top: 24px;
-  gap: 14px;
-}
-.hero-foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 8px;
-  letter-spacing: 0.8px;
-  color: var(--muted);
-  margin-top: 27px;
-}
-.hairline {
-  height: 1px;
-  width: 23px;
-  background: var(--line);
-  margin: 0 2px;
-}
-.ink-landscape {
-  position: relative;
-  align-self: stretch;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  overflow: hidden;
-  mask-image: linear-gradient(
-    90deg,
-    transparent,
-    black 8%,
-    black 94%,
-    transparent
-  );
-}
-.ink-landscape svg {
-  width: 100%;
-  height: auto;
-  opacity: 0.88;
-}
-.vertical-note {
-  position: absolute;
-  right: 23px;
-  top: 30px;
-  writing-mode: vertical-rl;
-  font: 10px var(--serif);
-  letter-spacing: 6px;
-  color: var(--muted);
-}
-.landscape-caption {
-  position: absolute;
-  bottom: 24px;
-  left: 50px;
-  letter-spacing: 2px;
-  font-size: 7px;
-  color: var(--muted);
-}
-.stat-row {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  border-block: 1px solid var(--line);
-  margin: 18px 0 39px;
-  padding: 24px 0;
-}
-.stat {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  border-right: 1px solid var(--line);
-  padding: 0 27px;
-  position: relative;
-}
-.stat:first-child {
-  padding-left: 8px;
-}
-.stat:last-child {
-  border: 0;
-}
-.stat-index {
-  font-size: 8px;
-  color: var(--muted);
-  align-self: start;
-  margin-right: auto;
-}
-.stat > svg {
-  color: var(--green);
-  opacity: 0.75;
-}
-.stat > strong {
-  font-family: var(--serif);
-  font-size: 30px;
-  font-weight: 400;
-  line-height: 1.4;
-  font-variant-numeric: tabular-nums;
-}
-.stat > span:last-child {
-  font-size: 10px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.overview-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 260px;
-  gap: 35px;
-}
 .document-rows {
   border-top: 1px solid var(--line);
 }
@@ -732,11 +563,6 @@ label.button input,
 }
 .document-row:hover {
   background: var(--surface);
-}
-.row-number {
-  font: 11px var(--mono);
-  color: var(--muted);
-  width: 23px;
 }
 .document-row > div {
   flex: 1;
@@ -768,58 +594,6 @@ label.button input,
 }
 .document-row > svg:last-child {
   color: var(--muted);
-}
-.side-notes {
-  padding-top: 1px;
-}
-.note-card {
-  padding: 24px 25px;
-  background: var(--green-soft);
-  position: relative;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  overflow: hidden;
-}
-.quote-mark {
-  display: block;
-  font: 57px var(--serif);
-  line-height: 1;
-  color: var(--green);
-  opacity: 0.45;
-  margin: 15px 0 -12px;
-}
-.note-card h3 {
-  font-size: 26px;
-  line-height: 1.8;
-  letter-spacing: 2px;
-}
-.note-card > p:not(.eyebrow) {
-  font-size: 10px;
-  color: var(--muted);
-  line-height: 2.1;
-  margin: 17px 0 13px;
-}
-.status-card {
-  display: flex;
-  align-items: start;
-  gap: 9px;
-  border: 1px solid var(--line);
-  padding: 22px 17px;
-  margin-top: 17px;
-  border-radius: 4px;
-}
-.status-card .status-dot {
-  margin-top: 6px;
-}
-.status-card strong {
-  font-size: 11px;
-  font-weight: 400;
-}
-.status-card p {
-  font-size: 9px;
-  color: var(--muted);
-  line-height: 2;
-  margin-top: 7px;
 }
 .library-toolbar {
   display: flex;
@@ -1776,12 +1550,6 @@ label.button input,
   .main-content {
     padding-inline: 64px;
   }
-  .overview-intro {
-    min-height: 380px;
-  }
-  .ink-landscape svg {
-    max-height: 350px;
-  }
 }
 @media (max-width: 1250px) {
   .main-content {
@@ -1789,17 +1557,6 @@ label.button input,
   }
   .topbar {
     padding-inline: 30px;
-  }
-  .overview-grid {
-    grid-template-columns: minmax(0, 1fr) 220px;
-    gap: 25px;
-  }
-  .stat {
-    padding: 0 15px;
-    gap: 9px;
-  }
-  .stat-index {
-    display: none;
   }
   .document-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1814,21 +1571,8 @@ label.button input,
     grid-template-columns: 130px minmax(0, 1fr);
     gap: 20px;
   }
-  .note-card {
-    padding: 22px 20px;
-  }
-  .overview-intro h1 {
-    font-size: 42px;
-  }
-  .hero-foot {
-    font-size: 7px;
-    gap: 6px;
-  }
   .workspace-footer {
     margin-inline: 30px;
-  }
-  .overview-intro {
-    gap: 10px;
   }
   .page-heading h1 {
     font-size: 28px;
@@ -1854,58 +1598,6 @@ label.button input,
   }
   .main-content {
     padding-inline: 25px;
-  }
-  .overview-intro {
-    grid-template-columns: 1fr 1fr;
-  }
-  .overview-intro h1 {
-    font-size: 36px;
-  }
-  .overview-intro > div > p:not(.eyebrow) {
-    font-size: 11px;
-  }
-  .hero-foot {
-    letter-spacing: 0;
-  }
-  .ink-landscape .vertical-note {
-    right: 15px;
-  }
-  .landscape-caption {
-    left: 30px;
-    font-size: 6px;
-  }
-  .stat {
-    padding-inline: 12px;
-    gap: 7px;
-  }
-  .stat > strong {
-    font-size: 25px;
-  }
-  .stat > svg {
-    width: 15px;
-  }
-  .stat > span:last-child {
-    font-size: 9px;
-  }
-  .overview-grid {
-    grid-template-columns: 1fr;
-  }
-  .side-notes {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 20px;
-  }
-  .status-card {
-    margin: 0;
-    align-items: center;
-  }
-  .note-card h3 {
-    font-size: 23px;
-  }
-  .note-card .quote-mark {
-    position: absolute;
-    right: 25px;
-    top: 15px;
   }
   .library-toolbar {
     align-items: start;
@@ -2040,110 +1732,6 @@ label.button input,
   .main-content {
     padding: 29px 22px 40px;
   }
-  .overview-intro {
-    min-height: 0;
-    grid-template-columns: minmax(0, 1fr) 80px;
-    padding: 0 0 20px;
-    gap: 0;
-  }
-  .overview-intro > div:first-child {
-    position: relative;
-    z-index: 1;
-    min-width: 0;
-  }
-  .overview-intro h1 {
-    font-size: 36px;
-    letter-spacing: 2px;
-  }
-  .overview-intro .eyebrow {
-    font-size: 7px;
-    letter-spacing: 1px;
-    white-space: nowrap;
-  }
-  .overview-intro h1 sup {
-    margin-left: 5px;
-  }
-  .overview-intro > div > p:not(.eyebrow) {
-    font-size: 10px;
-    margin-top: 13px;
-  }
-  .overview-intro .button {
-    font-size: 10px;
-    gap: 9px;
-    padding: 9px 12px;
-    min-height: 37px;
-    margin-top: 17px;
-  }
-  .hero-foot {
-    font-size: 7px;
-    line-height: 1.8;
-    margin-top: 20px;
-    white-space: nowrap;
-    gap: 5px;
-  }
-  .hero-foot .hairline {
-    width: 13px;
-  }
-  .hero-foot {
-    position: relative;
-    width: calc(100vw - 45px);
-  }
-  .ink-landscape {
-    margin-left: -15px;
-    align-self: center;
-    width: calc(100% + 15px);
-    min-height: 230px;
-    padding-top: 45px;
-  }
-  .ink-landscape svg {
-    height: 180px;
-    width: 330px;
-    position: absolute;
-    left: -60px;
-    bottom: 15px;
-    max-width: none;
-    opacity: 0.65;
-  }
-  .vertical-note {
-    font-size: 8px;
-    top: 20px;
-    right: 5px !important;
-  }
-  .landscape-caption {
-    display: none;
-  }
-  .stat-row {
-    margin: 18px 0 28px;
-    padding: 18px 0;
-  }
-  .stat {
-    padding: 0 10px;
-    gap: 4px;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  .stat:first-child {
-    padding-left: 0;
-  }
-  .stat:last-child {
-    padding-right: 0;
-  }
-  .stat > svg {
-    display: none;
-  }
-  .stat > strong {
-    font-size: 26px;
-    line-height: 1.3;
-    width: 100%;
-    text-align: center;
-  }
-  .stat > span:last-child {
-    font-size: 9px;
-    text-align: center;
-  }
-  .overview-grid {
-    gap: 25px;
-  }
   .section-heading h2 {
     font-size: 19px;
   }
@@ -2162,43 +1750,7 @@ label.button input,
     font-size: 9px;
     max-width: 220px;
   }
-  .row-number {
-    width: 20px;
-    font-size: 9px;
-  }
   .document-row > time {
-    font-size: 8px;
-  }
-  .side-notes {
-    gap: 12px;
-  }
-  .note-card {
-    padding: 19px 15px;
-  }
-  .note-card .eyebrow {
-    font-size: 7px;
-  }
-  .note-card h3 {
-    font-size: 22px;
-    margin-top: 12px;
-  }
-  .note-card .quote-mark {
-    display: none;
-  }
-  .note-card > p:not(.eyebrow) {
-    font-size: 9px;
-  }
-  .note-card .text-link {
-    font-size: 10px;
-  }
-  .status-card {
-    padding: 18px 12px;
-    gap: 6px;
-  }
-  .status-card strong {
-    font-size: 10px;
-  }
-  .status-card p {
     font-size: 8px;
   }
   .workspace-footer {

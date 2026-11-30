@@ -34,7 +34,7 @@ export default function Publish({ state, notify, reload, open }: ViewProps) {
     <>
       <Header
         eyebrow="LET YOUR IDEAS TRAVEL"
-        title="写于此，行向远方"
+        title="发布中心"
         description="公开版本、仓库同步与多平台交付，在这里分别核对。"
       >
         <External href="https://github.com/22935/W_KN/actions">

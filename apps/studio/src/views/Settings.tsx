@@ -18,7 +18,7 @@ export default function Settings({
     <>
       <Header
         eyebrow="MAKE THIS SPACE YOURS"
-        title="书斋有序，创作自在"
+        title="设置"
         description="管理品牌、数据与备份，清楚了解每一项能力的运行位置。"
       />
       <div className="settings-grid">

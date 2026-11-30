@@ -63,12 +63,14 @@ export default function Editor({
   kind = "article",
   setDirty,
   onBack,
+  backLabel = "返回内容库",
 }: ViewProps & {
   initial: ContentDocument | null;
   initialBody?: string;
   kind?: ContentDocument["kind"];
   setDirty: (dirty: boolean) => void;
   onBack: () => void;
+  backLabel?: string;
 }) {
   const [doc, setDoc] = useState<Draft>(
     () =>
@@ -147,7 +149,7 @@ export default function Editor({
       <div className="editor-heading">
         <button className="text-link" onClick={onBack}>
           <ArrowLeft size={16} />
-          返回内容库
+          {backLabel}
         </button>
         <div className="editor-save-state">
           <span className={`status-dot ${dirty ? "unsaved" : ""}`} />

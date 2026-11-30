@@ -52,6 +52,6 @@ export interface ViewProps {
 export const kindLabels = {
   article: "文章",
   note: "笔记",
-  paper: "论文",
+  paper: "阅读论文",
   diagram: "图解",
 };

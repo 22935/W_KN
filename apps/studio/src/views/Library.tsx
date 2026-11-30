@@ -1,11 +1,17 @@
 import { useState } from "react";
 import {
-  FileText,
+  ArrowDownWideNarrow,
+  ArrowRight,
   BookOpen,
-  Network,
-  ArrowUpRight,
+  FileText,
+  Folder,
   FolderPlus,
+  LayoutGrid,
+  List,
+  Network,
+  SearchX,
   Trash2,
+  X,
 } from "lucide-react";
 import { type ViewProps, kindLabels } from "../types";
 import {
@@ -13,60 +19,103 @@ import {
   NewButton,
   Empty,
   SearchField,
-  dateText,
   Button,
 } from "../components/Shared";
 import { api, errorText } from "../api";
-export default function Library({
+import { relativeDate } from "../lib/workspace.mjs";
+
+export default function LibraryView({
   state,
   open,
   reload,
   notify,
   onNew,
   kind,
-}: ViewProps & { onNew: (kind?: string) => void; kind?: "paper" | "diagram" }) {
+  initialProject = "all",
+  initialMonth = false,
+}: ViewProps & {
+  onNew: (kind?: string) => void;
+  kind?: "paper" | "diagram";
+  initialProject?: string;
+  initialMonth?: boolean;
+}) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
-  const [project, setProject] = useState("all");
+  const [project, setProject] = useState(initialProject);
   const [newProject, setNewProject] = useState("");
-  const docs = state.documents.filter(
-    (d) =>
-      (!kind || d.kind === kind) &&
-      (filter === "all" || d.kind === filter) &&
-      (project === "all" || d.projectId === project) &&
-      (d.title + d.tags.join(" ") + d.description)
-        .toLowerCase()
-        .includes(search.toLowerCase()),
-  );
+  const [grid, setGrid] = useState(kind === "diagram");
+  const [sort, setSort] = useState("updated");
+  const [monthOnly, setMonthOnly] = useState(initialMonth);
+  const currentMonth = new Date();
+  const docs = state.documents
+    .filter(
+      (doc) =>
+        (!kind || doc.kind === kind) &&
+        (filter === "all" || doc.kind === filter) &&
+        (project === "all" || doc.projectId === project) &&
+        (!monthOnly ||
+          (!doc.metadata.sample &&
+            new Date(doc.updatedAt).getFullYear() ===
+              currentMonth.getFullYear() &&
+            new Date(doc.updatedAt).getMonth() === currentMonth.getMonth())) &&
+        (doc.title + doc.tags.join(" ") + doc.description)
+          .toLowerCase()
+          .includes(search.toLowerCase()),
+    )
+    .sort((a, b) =>
+      sort === "title"
+        ? a.title.localeCompare(b.title, "zh-CN")
+        : sort === "created"
+          ? b.createdAt.localeCompare(a.createdAt)
+          : b.updatedAt.localeCompare(a.updatedAt),
+    );
   const icons = {
     article: FileText,
     note: FileText,
     paper: BookOpen,
     diagram: Network,
   };
+  const filters = kind
+    ? [[kind, kindLabels[kind]]]
+    : [
+        ["all", "全部内容"],
+        ["article", "文章"],
+        ["note", "笔记"],
+        ["paper", "阅读论文"],
+        ["diagram", "图解"],
+      ];
+  const selectedProject = state.projects.find((item) => item.id === project);
   const title =
     kind === "paper"
-      ? "在阅读中，见山见己"
+      ? "论文阅读"
       : kind === "diagram"
-        ? "让抽象，变得可见"
-        : "把思考，收在一处";
+        ? "图解"
+        : selectedProject?.name || "内容库";
+  const clearFilters = () => {
+    setSearch("");
+    setFilter("all");
+    setProject("all");
+    setMonthOnly(false);
+  };
+
   return (
     <>
       <Header
         eyebrow={
           kind === "paper"
-            ? "THE RESEARCH SHELF"
+            ? "READ, QUESTION, UNDERSTAND"
             : kind === "diagram"
               ? "THINK IN DIAGRAMS"
-              : "YOUR KNOWLEDGE GARDEN"
+              : "YOUR KNOWLEDGE, CONNECTED"
         }
         title={title}
         description={
           kind === "paper"
-            ? "论文、分层笔记与研究线索，从一次认真阅读开始。"
+            ? "收藏原文、梳理脉络，让每一次阅读留下自己的理解。"
             : kind === "diagram"
-              ? "用图形梳理路径，用结构讲清人工智能。"
-              : "文章、笔记、论文与图解，共用一座安静的内容库。"
+              ? "用结构连接想法，让抽象的知识清晰可见。"
+              : selectedProject?.description ||
+                "文章、笔记、阅读资料与图解，让相关的思考在这里相遇。"
         }
       >
         <NewButton onClick={() => onNew(kind)}>
@@ -74,23 +123,15 @@ export default function Library({
             ? "记录论文"
             : kind === "diagram"
               ? "新建图解"
-              : "新建内容"}
+              : "新建文章"}
         </NewButton>
       </Header>
       <div className="library-toolbar">
         <div className="tabs">
-          {(kind
-            ? [[kind, kindLabels[kind]]]
-            : [
-                ["all", "全部"],
-                ["article", "文章"],
-                ["note", "笔记"],
-                ["paper", "论文"],
-                ["diagram", "图解"],
-              ]
-          ).map(([id, label]) => (
+          {filters.map(([id, label]) => (
             <button
               key={id}
+              aria-pressed={filter === id || kind === id}
               className={filter === id || kind === id ? "active" : ""}
               onClick={() => setFilter(id)}
             >
@@ -98,39 +139,72 @@ export default function Library({
             </button>
           ))}
         </div>
-        <SearchField value={search} onChange={setSearch} />
+        <div className="library-view-actions">
+          <SearchField
+            value={search}
+            onChange={setSearch}
+            placeholder="筛选标题、标签与摘要"
+          />
+          <span className="view-toggle" role="group" aria-label="内容视图">
+            <button
+              className={"icon-button " + (!grid ? "active" : "")}
+              aria-label="列表视图"
+              aria-pressed={!grid}
+              onClick={() => setGrid(false)}
+            >
+              <List size={18} />
+            </button>
+            <button
+              className={"icon-button " + (grid ? "active" : "")}
+              aria-label="网格视图"
+              aria-pressed={grid}
+              onClick={() => setGrid(true)}
+            >
+              <LayoutGrid size={17} />
+            </button>
+          </span>
+        </div>
       </div>
       <div className="library-layout">
         <aside className="project-rail">
           <h3>
-            项目集 <span>{state.projects.length}</span>
+            <Folder size={15} />
+            项目合集<span>{state.projects.length}</span>
           </h3>
           <button
             className={project === "all" ? "active" : ""}
             onClick={() => setProject("all")}
           >
-            所有项目
+            <span>所有项目</span>
+            <small>{state.documents.length}</small>
           </button>
-          {state.projects.map((p) => (
-            <div className="project-item" key={p.id}>
+          {state.projects.map((item) => (
+            <div className="project-item" key={item.id}>
               <button
-                title={p.description}
-                className={project === p.id ? "active" : ""}
-                onClick={() => setProject(p.id)}
+                title={item.description || item.name}
+                className={project === item.id ? "active" : ""}
+                onClick={() => setProject(item.id)}
               >
-                {p.name}
+                <Folder size={14} />
+                <span>{item.name}</span>
+                <small>
+                  {
+                    state.documents.filter((doc) => doc.projectId === item.id)
+                      .length
+                  }
+                </small>
               </button>
               <button
-                className="icon-button"
-                aria-label={`删除项目 ${p.name}`}
+                className="icon-button project-delete"
+                aria-label={"删除项目 " + item.name}
                 onClick={async () => {
                   if (!confirm("移除这个空项目？有文档的项目会保留。")) return;
                   try {
-                    await api(`/v1/projects/${p.id}`, "DELETE");
+                    await api("/v1/projects/" + item.id, "DELETE");
                     setProject("all");
                     await reload();
-                  } catch (e) {
-                    notify(errorText(e));
+                  } catch (cause) {
+                    notify(errorText(cause));
                   }
                 }}
               >
@@ -139,14 +213,15 @@ export default function Library({
             </div>
           ))}
           <form
-            onSubmit={async (e) => {
-              e.preventDefault();
+            onSubmit={async (event) => {
+              event.preventDefault();
               try {
                 await api("/v1/projects", "POST", { name: newProject });
                 setNewProject("");
                 await reload();
-              } catch (error) {
-                notify(errorText(error));
+                notify("项目已创建");
+              } catch (cause) {
+                notify(errorText(cause));
               }
             }}
           >
@@ -156,79 +231,192 @@ export default function Library({
             <input
               id="project-name"
               value={newProject}
-              onChange={(e) => setNewProject(e.target.value)}
-              placeholder="新项目名称"
+              onChange={(event) => setNewProject(event.target.value)}
+              placeholder="输入新项目名称"
               required
               maxLength={100}
             />
             <Button type="submit" secondary>
-              <FolderPlus size={14} />
+              <FolderPlus size={15} />
               创建项目
             </Button>
           </form>
           <p className="caption">
             按课题、课程或兴趣
             <br />
-            整理属于自己的知识。
+            为思考建立一条清晰的线索。
           </p>
         </aside>
-        <div>
+        <section className="library-results" aria-label="内容列表">
+          <div className="library-results-heading">
+            <p>
+              {selectedProject ? selectedProject.name + " · " : ""}
+              <strong>{docs.length}</strong> 份内容
+              {monthOnly && (
+                <button
+                  className="active-filter-chip"
+                  aria-label="清除本月更新筛选"
+                  onClick={() => setMonthOnly(false)}
+                >
+                  本月更新
+                  <X size={12} />
+                </button>
+              )}
+            </p>
+            <label className="sort-select">
+              <ArrowDownWideNarrow size={15} />
+              <span className="sr-only">内容排序</span>
+              <select
+                value={sort}
+                onChange={(event) => setSort(event.target.value)}
+              >
+                <option value="updated">最近编辑</option>
+                <option value="created">最近创建</option>
+                <option value="title">标题排序</option>
+              </select>
+            </label>
+          </div>
           {docs.length ? (
-            <div className="document-grid">
-              {docs.map((doc) => {
-                const Icon = icons[doc.kind];
-                return (
-                  <button
-                    className="document-card"
-                    key={doc.id}
-                    onClick={() => open(doc)}
-                  >
-                    <div className={`card-art ${doc.kind}`}>
-                      <Icon size={40} strokeWidth={1} />
-                      <span>{doc.kind.toUpperCase()}</span>
-                      {doc.kind === "diagram" && (
-                        <div className="diagram-lines" />
-                      )}
-                    </div>
-                    <div className="card-body">
-                      <div className="card-meta">
-                        <span>{kindLabels[doc.kind]}</span>
-                        <span>
-                          {doc.status === "archived"
-                            ? "归档"
-                            : doc.metadata.publicId
-                              ? "已导出"
+            grid ? (
+              <div className="document-grid">
+                {docs.map((doc) => {
+                  const Icon = icons[doc.kind];
+                  return (
+                    <button
+                      className="document-card"
+                      key={doc.id}
+                      onClick={() => open(doc)}
+                    >
+                      <div className={"card-art " + doc.kind}>
+                        <Icon size={36} strokeWidth={1.1} />
+                        <span>{doc.kind.toUpperCase()}</span>
+                        {doc.kind === "diagram" && (
+                          <div className="diagram-lines" />
+                        )}
+                      </div>
+                      <div className="card-body">
+                        <div className="card-meta">
+                          <span className={"kind-badge kind-" + doc.kind}>
+                            {kindLabels[doc.kind]}
+                          </span>
+                          <span>
+                            {doc.status === "archived"
+                              ? "已归档"
                               : doc.status === "ready"
                                 ? "就绪"
                                 : "草稿"}
-                        </span>
+                          </span>
+                        </div>
+                        <h3>{doc.title}</h3>
+                        <p>
+                          {doc.description ||
+                            doc.tags.join(" · ") ||
+                            "一份值得继续的思考。"}
+                        </p>
+                        <div className="card-footer">
+                          <span>
+                            {relativeDate(doc.updatedAt)} · v{doc.version}
+                          </span>
+                          <ArrowRight size={15} />
+                        </div>
                       </div>
-                      <h3>{doc.title}</h3>
-                      <p>
-                        {doc.description ||
-                          doc.tags.join(" · ") ||
-                          "从一份思考，走向新的理解。"}
-                      </p>
-                      <div className="card-footer">
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="library-list">
+                <div className="library-list-header">
+                  <span>内容</span>
+                  <span>类型</span>
+                  <span>状态</span>
+                  <span>最近编辑</span>
+                  <span />
+                </div>
+                {docs.map((doc) => {
+                  const Icon = icons[doc.kind];
+                  return (
+                    <button
+                      className="library-list-row"
+                      key={doc.id}
+                      onClick={() => open(doc)}
+                    >
+                      <span className="library-title-cell">
+                        <span className={"list-file-icon kind-" + doc.kind}>
+                          <Icon size={21} strokeWidth={1.5} />
+                        </span>
                         <span>
-                          {dateText(doc.updatedAt)} · v{doc.version}
+                          <strong>
+                            {doc.title}
+                            {doc.metadata.sample && (
+                              <small className="sample-label">示例</small>
+                            )}
+                          </strong>
+                          <small>
+                            {doc.description ||
+                              doc.tags.join(" / ") ||
+                              state.projects.find(
+                                (item) => item.id === doc.projectId,
+                              )?.name ||
+                              "未填写摘要"}
+                          </small>
                         </span>
-                        <ArrowUpRight size={16} />
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                      </span>
+                      <span className={"kind-badge kind-" + doc.kind}>
+                        {kindLabels[doc.kind]}
+                      </span>
+                      <span className="library-status">
+                        <span
+                          className={
+                            "status-dot " +
+                            (doc.status === "draft" ? "unsaved" : "")
+                          }
+                        />
+                        {doc.status === "archived"
+                          ? "已归档"
+                          : doc.status === "ready"
+                            ? "就绪"
+                            : "草稿"}
+                        {doc.metadata.publicId && <small>已公开导出</small>}
+                      </span>
+                      <time dateTime={doc.updatedAt}>
+                        {relativeDate(doc.updatedAt)}
+                      </time>
+                      <ArrowRight className="library-row-arrow" size={16} />
+                    </button>
+                  );
+                })}
+              </div>
+            )
           ) : (
             <Empty
-              title="这一页，等你来写"
-              text="可以新建内容，或调整搜索与筛选条件。"
-              action={<NewButton onClick={() => onNew(kind)} />}
+              title={
+                state.documents.length
+                  ? "没有符合条件的内容"
+                  : "你的内容，从这里生长"
+              }
+              text={
+                state.documents.length
+                  ? "调整关键词或筛选条件，找回你想继续的思考。"
+                  : "新建一篇文章、记录一份笔记，或收藏一篇论文。"
+              }
+              action={
+                state.documents.length ? (
+                  <button className="text-link" onClick={clearFilters}>
+                    <SearchX size={16} />
+                    清空筛选
+                  </button>
+                ) : (
+                  <NewButton onClick={() => onNew(kind)} />
+                )
+              }
             />
           )}
-          <p className="list-count">共 {docs.length} 份内容 · 保存在本机</p>
-        </div>
+          <p className="list-count">
+            <span className="status-dot" />
+            {docs.length} 份内容 · 保存在本地工作台
+          </p>
+        </section>
       </div>
     </>
   );

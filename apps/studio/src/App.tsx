@@ -1,22 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Feather,
-  LayoutDashboard,
-  Library,
+  ArrowUpRight,
   BookOpen,
+  Box,
+  Home,
+  Library,
+  Menu,
+  Moon,
   Network,
-  Sparkles,
+  Plus,
+  RefreshCw,
+  Search,
   Send,
   Settings,
-  Search,
+  Sparkles,
   Sun,
-  Moon,
-  Menu,
-  ArrowUpRight,
-  RefreshCw,
   X,
 } from "lucide-react";
 import type { ContentDocument, State } from "./types";
+import { kindLabels } from "./types";
 import { api, ApiError, errorText } from "./api";
 import Overview from "./views/Overview";
 import LibraryView from "./views/Library";
@@ -25,56 +27,101 @@ import Resources from "./views/Resources";
 import AI from "./views/AI";
 import Publish from "./views/Publish";
 import SettingsView from "./views/Settings";
-import { Button, Modal } from "./components/Shared";
+import { Button } from "./components/Shared";
+import {
+  BrandMark,
+  ContourLines,
+  Landscape,
+} from "./components/WorkspaceArtwork";
+import {
+  ConnectionLabel,
+  NewContentDialog,
+  SearchCommandDialog,
+} from "./components/WorkspaceControls";
+
 const navigation = [
-  ["overview", "书斋总览", LayoutDashboard],
-  ["editor", "落笔写作", Feather],
+  ["overview", "工作台", Home],
   ["library", "内容库", Library],
-  ["papers", "论文书架", BookOpen],
-  ["diagrams", "图解工坊", Network],
-  ["resources", "资源与模板", Library],
-  ["ai", "AI 助手", Sparkles],
+  ["papers", "论文阅读", BookOpen],
+  ["diagrams", "图解", Network],
+  ["resources", "资源与模板", Box],
   ["publish", "发布中心", Send],
-  ["settings", "偏好设置", Settings],
+  ["settings", "设置", Settings],
 ] as const;
+
+const initialTheme = () => {
+  try {
+    return localStorage.getItem("yanshan-theme") || "light";
+  } catch {
+    return "light";
+  }
+};
+
 export default function App() {
   const [state, setState] = useState<State | null>(null);
   const [error, setError] = useState("");
   const [unauthorized, setUnauthorized] = useState(false);
+  const [connected, setConnected] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [view, setView] = useState("overview");
   const [selection, setSelection] = useState<ContentDocument | null>(null);
   const [kind, setKind] = useState<ContentDocument["kind"]>("article");
   const [nonce, setNonce] = useState(0);
   const [notice, setNotice] = useState("");
   const [menu, setMenu] = useState(false);
-  const [theme, setTheme] = useState(
-    () => localStorage.getItem("yanshan-theme") || "light",
-  );
-  const [search, setSearch] = useState("");
+  const [theme, setTheme] = useState(initialTheme);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [creationOpen, setCreationOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [templateBody, setTemplateBody] = useState("");
+  const [libraryProject, setLibraryProject] = useState("all");
+  const [libraryMonth, setLibraryMonth] = useState(false);
   const dirty = useRef(false);
+  const origin = useRef("library");
+  const sidebarRef = useRef<HTMLElement>(null);
+
   const notify = useCallback((message: string) => setNotice(message), []);
   const setDirty = useCallback((value: boolean) => {
     dirty.current = value;
   }, []);
   const reload = useCallback(async () => {
-    const value = await api<State>("/v1/state");
-    setState(value);
-    setError("");
+    try {
+      const value = await api<State>("/v1/state");
+      setState(value);
+      setError("");
+      setConnected(true);
+    } catch (cause) {
+      setConnected(false);
+      throw cause;
+    }
   }, []);
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await reload();
+      notify("本地内容已更新");
+    } catch (cause) {
+      notify(errorText(cause));
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   useEffect(() => {
     api("/v1/session", "POST", {})
       .then(reload)
-      .catch((e) => {
-        setError(errorText(e));
-        setUnauthorized(e instanceof ApiError && e.status === 401);
+      .catch((cause) => {
+        setError(errorText(cause));
+        setUnauthorized(cause instanceof ApiError && cause.status === 401);
       });
   }, [reload]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    localStorage.setItem("yanshan-theme", theme);
+    try {
+      localStorage.setItem("yanshan-theme", theme);
+    } catch {
+      /* Theme still works for this session. */
+    }
   }, [theme]);
   useEffect(() => {
     if (!notice) return;
@@ -82,74 +129,125 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [notice]);
   useEffect(() => {
-    const fn = (e: BeforeUnloadEvent) => {
+    const fn = (event: BeforeUnloadEvent) => {
       if (dirty.current) {
-        e.preventDefault();
-        e.returnValue = "";
+        event.preventDefault();
+        event.returnValue = "";
       }
     };
+    const offline = () => setConnected(false);
     window.addEventListener("beforeunload", fn);
-    return () => window.removeEventListener("beforeunload", fn);
+    window.addEventListener("offline", offline);
+    return () => {
+      window.removeEventListener("beforeunload", fn);
+      window.removeEventListener("offline", offline);
+    };
   }, []);
   useEffect(() => {
-    const fn = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "k") {
-        e.preventDefault();
-        setSearchOpen((x) => !x);
+    const fn = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setMenu(false);
+        setCreationOpen(false);
+        setSearchOpen((value) => !value);
       }
-      if (e.key === "Escape") {
-        setSearchOpen(false);
+      if (event.key === "Escape") {
         setMenu(false);
       }
     };
     window.addEventListener("keydown", fn);
     return () => window.removeEventListener("keydown", fn);
   }, []);
+  useEffect(() => {
+    if (!menu) return;
+    const previous = document.body.style.overflow;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    document.body.style.overflow = "hidden";
+    sidebarRef.current?.querySelector<HTMLElement>("button")?.focus();
+    const containFocus = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setMenu(false);
+      }
+      if (event.key !== "Tab") return;
+      const items = Array.from(
+        sidebarRef.current?.querySelectorAll<HTMLElement>(
+          "button:not(:disabled),a[href]",
+        ) || [],
+      ).filter((item) => item.getClientRects().length);
+      const first = items[0],
+        last = items.at(-1);
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    document.addEventListener("keydown", containFocus);
+    return () => {
+      document.body.style.overflow = previous;
+      document.removeEventListener("keydown", containFocus);
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [menu]);
+
   const canLeave = () =>
     !dirty.current ||
     confirm("当前有未保存修改，确定离开？可以先保存或导出正文。");
-  const navigate = (target: string) => {
-    if (!canLeave()) return;
+  const navigate = (target: string, resetFilters = true) => {
+    if (!canLeave()) return false;
     dirty.current = false;
+    if (target === "library" && resetFilters) setLibraryMonth(false);
     setView(target);
     setMenu(false);
-    if (target === "editor") {
-      setSelection(null);
-      setTemplateBody("");
-      setKind("article");
-      setNonce((n) => n + 1);
-    }
+    return true;
   };
   const open = (doc: ContentDocument) => {
     if (!canLeave()) return;
+    if (view !== "editor") origin.current = view;
     dirty.current = false;
     setSelection(doc);
     setKind(doc.kind);
     setView("editor");
-    setNonce((n) => n + 1);
+    setNonce((value) => value + 1);
     setSearchOpen(false);
     setMenu(false);
   };
   const onNew = (value = "article", body?: string) => {
     if (!canLeave()) return;
+    if (view !== "editor") origin.current = view;
     dirty.current = false;
     setSelection(null);
     setTemplateBody(body || "");
     setKind(value as ContentDocument["kind"]);
     setView("editor");
-    setNonce((n) => n + 1);
+    setNonce((number) => number + 1);
+    setSearchOpen(false);
+    setCreationOpen(false);
+    setMenu(false);
   };
+  const openProject = (id: string) => {
+    if (navigate("library")) setLibraryProject(id);
+  };
+  const toggleTheme = () =>
+    setTheme((value) => (value === "light" ? "dark" : "light"));
+
   if (!state)
     return (
       <div className="session-screen">
-        <div className="brand-seal">砚</div>
+        <div className="session-brand">
+          <BrandMark />
+        </div>
         <p className="eyebrow">YANSHAN / PRIVATE STUDIO</p>
         <h1>
           {unauthorized
             ? "从你的书斋入口进入"
             : error
-              ? "书斋暂时无法连接"
-              : "正在展开你的书斋"}
+              ? "工作台暂时无法连接"
+              : "正在展开你的工作空间"}
         </h1>
         <p>{error || "读取本地内容与资源…"}</p>
         {unauthorized ? (
@@ -162,17 +260,31 @@ export default function App() {
               try {
                 await api("/v1/session", "POST", {});
                 await reload();
-              } catch (e) {
-                setError(errorText(e));
+              } catch (cause) {
+                setError(errorText(cause));
               }
             }}
           >
             重新连接
           </Button>
-        ) : null}
+        ) : (
+          <span className="session-loading" aria-label="正在读取">
+            <i />
+            <i />
+            <i />
+          </span>
+        )}
       </div>
     );
+
   const common = { state, reload, notify, open };
+  const title =
+    view === "editor"
+      ? kindLabels[kind]
+      : view === "ai"
+        ? "AI 辅助"
+        : navigation.find(([id]) => id === view)?.[1];
+
   return (
     <>
       <a className="skip-link" href="#workspace-main">
@@ -181,116 +293,204 @@ export default function App() {
       {menu && (
         <button
           className="mobile-scrim"
-          aria-label="关闭导航"
+          aria-label="关闭导航遮罩"
           onClick={() => setMenu(false)}
         />
       )}
-      <aside className={`sidebar ${menu ? "is-open" : ""}`}>
+      <aside ref={sidebarRef} className={"sidebar " + (menu ? "is-open" : "")}>
+        <button
+          className="sidebar-close icon-button"
+          aria-label="关闭导航"
+          onClick={() => setMenu(false)}
+        >
+          <X size={19} />
+        </button>
         <a
           className="studio-brand"
           href="#"
-          onClick={(e) => {
-            e.preventDefault();
+          onClick={(event) => {
+            event.preventDefault();
             navigate("overview");
           }}
         >
-          <span className="brand-seal">砚</span>
+          <BrandMark />
           <span>
             {state.site.name}
-            <small>{state.site.englishName} STUDIO</small>
+            <small>{state.site.englishName}</small>
           </span>
         </a>
-        <p className="nav-caption">创作与研究 / WORKSPACE</p>
         <nav aria-label="工作台导航">
-          {navigation.map(([id, label, Icon], i) => (
-            <div key={id}>
-              {i === 6 && <div className="nav-divider" />}
-              <button
-                className={view === id ? "active" : ""}
-                aria-current={view === id ? "page" : undefined}
-                onClick={() => navigate(id)}
-              >
-                <Icon size={18} strokeWidth={1.65} />
-                <span>{label}</span>
-                {id === "library" && <small>{state.documents.length}</small>}
-                {id === "ai" && <span className="new-dot" />}
-              </button>
-            </div>
+          {navigation.map(([id, label, Icon]) => (
+            <button
+              key={id}
+              className={
+                view === id || (id === "library" && view === "editor")
+                  ? "active"
+                  : ""
+              }
+              aria-current={view === id ? "page" : undefined}
+              onClick={() => {
+                if (id === "library") setLibraryProject("all");
+                navigate(id);
+              }}
+            >
+              <Icon size={20} strokeWidth={1.6} />
+              <span>{label}</span>
+              {id === "library" && <small>{state.documents.length}</small>}
+            </button>
           ))}
         </nav>
+        <ContourLines className="sidebar-contours" />
         <div className="sidebar-bottom">
-          <div className="local-status">
-            <span className="status-dot" />
-            <span>本地运行 · 内容归你</span>
-          </div>
+          <button
+            className={
+              view === "ai" ? "sidebar-utility active" : "sidebar-utility"
+            }
+            onClick={() => navigate("ai")}
+          >
+            <Sparkles size={18} strokeWidth={1.5} />
+            <span>AI 辅助</span>
+            <small>手动</small>
+          </button>
+          <button
+            className="sidebar-utility"
+            aria-label="切换深浅主题"
+            onClick={toggleTheme}
+          >
+            {theme === "light" ? (
+              <Sun size={19} strokeWidth={1.5} />
+            ) : (
+              <Moon size={19} strokeWidth={1.5} />
+            )}
+            <span>主题切换</span>
+          </button>
           <a
+            className="sidebar-utility sidebar-public"
             href="https://22935.github.io/W_KN/"
             target="_blank"
             rel="noreferrer"
           >
-            翻开公开博客
-            <ArrowUpRight size={15} />
+            <ArrowUpRight size={18} />
+            <span>公开阅读站</span>
           </a>
-          <p>纸上有山河，心中有天地。</p>
-          <span className="sidebar-decoration" aria-hidden="true">
-            山
-          </span>
+          <div
+            className={"local-status " + (connected ? "" : "is-disconnected")}
+          >
+            <span className="status-dot" />
+            <span>本地工作区 · {connected ? "已连接" : "连接中断"}</span>
+          </div>
         </div>
       </aside>
-      <div className="workspace">
+      <div className={"workspace view-" + view} inert={menu || undefined}>
+        {view === "overview" && (
+          <Landscape className="workspace-horizon" architectural />
+        )}
         <header className="topbar">
-          <div>
-            <button
-              className="icon-button mobile-menu"
-              aria-label="打开导航"
-              onClick={() => setMenu(!menu)}
-            >
-              <Menu size={20} />
-            </button>
+          <button
+            className="icon-button mobile-menu"
+            aria-label="打开导航"
+            aria-expanded={menu}
+            onClick={() => setMenu(!menu)}
+          >
+            <Menu size={22} />
+          </button>
+          {view !== "overview" && (
             <span className="breadcrumb">
-              砚山书斋 <span>/</span>{" "}
-              {navigation.find(([id]) => id === view)?.[1]}
+              <button onClick={() => navigate("overview")}>工作台</button>
+              <span>/</span>
+              {title}
             </span>
-          </div>
+          )}
+          <button
+            className="search-trigger"
+            onClick={() => setSearchOpen(true)}
+          >
+            <Search size={19} strokeWidth={1.7} />
+            <span>搜索内容或命令</span>
+            <kbd>Ctrl K</kbd>
+          </button>
           <div className="topbar-actions">
+            <ConnectionLabel
+              connected={connected}
+              onRefresh={() => void refresh()}
+            />
             <button
-              className="search-trigger"
-              onClick={() => setSearchOpen(true)}
-            >
-              <Search size={16} />
-              <span>寻找灵感</span>
-              <kbd>⌘ K</kbd>
-            </button>
-            <button
-              className="icon-button"
+              className="icon-button refresh-button"
+              title="刷新本地数据"
               aria-label="刷新数据"
-              onClick={() => void reload().catch((e) => notify(errorText(e)))}
+              disabled={refreshing}
+              onClick={() => void refresh()}
             >
-              <RefreshCw size={16} />
+              <RefreshCw size={17} className={refreshing ? "spin" : ""} />
             </button>
+            <span className="topbar-separator" />
             <button
               className="icon-button"
               aria-label="切换主题"
-              onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+              title="切换深浅主题"
+              onClick={toggleTheme}
             >
-              {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
+              {theme === "light" ? (
+                <Sun size={21} strokeWidth={1.5} />
+              ) : (
+                <Moon size={20} strokeWidth={1.5} />
+              )}
             </button>
-            <span className="avatar">W</span>
+            <button
+              className="button new-content-button"
+              aria-label="新建内容"
+              onClick={() => setCreationOpen(true)}
+            >
+              <Plus size={17} />
+              <span>新建内容</span>
+            </button>
           </div>
         </header>
+        {!connected && (
+          <div className="connection-banner" role="alert">
+            与本地工作台的连接已中断，未保存内容请先导出。
+            <button onClick={() => void refresh()}>
+              重新连接 <RefreshCw size={14} />
+            </button>
+          </div>
+        )}
         <main
           id="workspace-main"
-          className={`main-content ${view === "editor" ? "is-editor" : ""}`}
+          className={"main-content " + (view === "editor" ? "is-editor" : "")}
         >
           {view === "overview" && (
-            <Overview {...common} onNew={() => onNew()} navigate={navigate} />
+            <Overview
+              {...common}
+              onNew={() => setCreationOpen(true)}
+              navigate={navigate}
+              openProject={openProject}
+              openMonth={() => {
+                if (navigate("library")) {
+                  setLibraryProject("all");
+                  setLibraryMonth(true);
+                }
+              }}
+            />
           )}
-          {view === "library" && <LibraryView {...common} onNew={onNew} />}
+          {view === "library" && (
+            <LibraryView
+              key={libraryProject + (libraryMonth ? "-month" : "")}
+              {...common}
+              onNew={onNew}
+              initialProject={libraryProject}
+              initialMonth={libraryMonth}
+            />
+          )}
           {view === "papers" && (
-            <LibraryView {...common} kind="paper" onNew={onNew} />
+            <LibraryView key="papers" {...common} kind="paper" onNew={onNew} />
           )}
           {view === "diagrams" && (
-            <LibraryView {...common} kind="diagram" onNew={onNew} />
+            <LibraryView
+              key="diagrams"
+              {...common}
+              kind="diagram"
+              onNew={onNew}
+            />
           )}
           {view === "editor" && (
             <Editor
@@ -300,7 +500,14 @@ export default function App() {
               initialBody={templateBody}
               kind={kind}
               setDirty={setDirty}
-              onBack={() => navigate("library")}
+              onBack={() => navigate(origin.current, false)}
+              backLabel={
+                "返回" +
+                (origin.current === "ai"
+                  ? "AI 辅助"
+                  : navigation.find(([id]) => id === origin.current)?.[1] ||
+                    "内容库")
+              }
             />
           )}
           {view === "resources" && (
@@ -308,8 +515,7 @@ export default function App() {
               {...common}
               onTemplate={(value, body) => {
                 if (value === "prompt") {
-                  setPrompt(body);
-                  navigate("ai");
+                  if (navigate("ai")) setPrompt(body);
                 } else onNew(value === "mermaid" ? "diagram" : "article", body);
               }}
             />
@@ -327,60 +533,38 @@ export default function App() {
             <SettingsView {...common} setDirty={setDirty} />
           )}
         </main>
-        <footer className="workspace-footer">
-          <span>{state.site.name} · 思有所归，写有所成</span>
-          <span>
-            LOCAL FIRST <i /> MADE FOR YOUR MIND
-          </span>
-        </footer>
+        {view !== "editor" && (
+          <footer className="workspace-footer">
+            <span>{state.site.name} · 汇聚思考，成就创作</span>
+            <span>
+              <span className="footer-dot" /> LOCAL FIRST · MADE FOR YOUR MIND
+            </span>
+          </footer>
+        )}
       </div>
       {notice && (
         <div className="notice" role="status">
-          {notice}
+          <span className="status-dot" />
+          <span>{notice}</span>
           <button aria-label="关闭提示" onClick={() => setNotice("")}>
-            <X size={15} />
+            <X size={16} />
           </button>
         </div>
       )}
       {searchOpen && (
-        <Modal
-          label="搜索内容"
-          className="search-modal"
+        <SearchCommandDialog
+          state={state}
+          open={open}
+          navigate={navigate}
+          onNew={onNew}
           onClose={() => setSearchOpen(false)}
-        >
-          <div className="search-modal-input">
-            <Search size={21} />
-            <input
-              autoFocus
-              placeholder="搜索文档标题、标签与摘要…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <button
-              className="icon-button"
-              aria-label="关闭搜索"
-              onClick={() => setSearchOpen(false)}
-            >
-              <X size={18} />
-            </button>
-          </div>
-          <div className="search-results">
-            {state.documents
-              .filter((d) =>
-                (d.title + d.description + d.tags.join(" "))
-                  .toLowerCase()
-                  .includes(search.toLowerCase()),
-              )
-              .slice(0, 15)
-              .map((doc) => (
-                <button key={doc.id} onClick={() => open(doc)}>
-                  <strong>{doc.title}</strong>
-                  <span>{doc.description || doc.tags.join(" · ")}</span>
-                </button>
-              ))}
-          </div>
-          <p className="caption">搜索本机内容库 · Esc 关闭</p>
-        </Modal>
+        />
+      )}
+      {creationOpen && (
+        <NewContentDialog
+          onNew={onNew}
+          onClose={() => setCreationOpen(false)}
+        />
       )}
     </>
   );

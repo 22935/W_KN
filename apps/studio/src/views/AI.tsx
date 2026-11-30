@@ -60,7 +60,7 @@ export default function AI({
     <>
       <Header
         eyebrow="A COMPANION FOR YOUR WORDS"
-        title="以思为主，以智为辅"
+        title="AI 辅助"
         description="整理提示、准备上下文、归档润色与翻译结果，让工具服务于表达。"
       >
         <span className="capability-label">手动辅助 · 尚未连接模型</span>

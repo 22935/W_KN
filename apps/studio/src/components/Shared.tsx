@@ -15,10 +15,7 @@ export function Header({
     <div className="page-heading">
       <div>
         <p className="eyebrow">{eyebrow}</p>
-        <h1>
-          {title}
-          <span className="cinnabar">。</span>
-        </h1>
+        <h1>{title}</h1>
         <p className="subtitle">{description}</p>
       </div>
       <div className="actions">{children}</div>
@@ -65,8 +62,8 @@ export function Button({
   );
 }
 export function Empty({
-  title = "此处留白，等一个开始",
-  text = "每一份思考，都可以在这里慢慢生长。",
+  title = "还没有内容，从这里开始",
+  text = "写下一点想法，让每一次探索有所归。",
   action,
 }: {
   title?: string;
@@ -152,9 +149,14 @@ export function Modal({
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const root = ref.current;
     root?.querySelector<HTMLElement>('input,button,[tabindex="0"]')?.focus();
-    return () => previous?.focus();
+    return () => {
+      document.body.style.overflow = overflow;
+      if (previous?.isConnected) previous.focus();
+    };
   }, []);
   return (
     <div
