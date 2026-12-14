@@ -9,6 +9,7 @@ dist/
 test-results/
 playwright-report/
 .playwright-mcp/
+.dsh-acl-recovery/
 *.log
 
 # Preserve exclusions from the original repository.
