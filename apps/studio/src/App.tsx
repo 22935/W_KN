@@ -9,6 +9,7 @@ import {
 import {
   ArrowUpRight,
   BookOpen,
+  CalendarCheck2,
   Box,
   Home,
   Library,
@@ -34,6 +35,7 @@ import Resources from "./views/Resources";
 import AI from "./views/AI";
 import Publish from "./views/Publish";
 import SettingsView from "./views/Settings";
+import TaskPlanner from "./views/TaskPlanner";
 import { Button } from "./components/Shared";
 import {
   BrandMark,
@@ -50,6 +52,7 @@ const navigation = [
   ["overview", "工作台", Home],
   ["library", "内容库", Library],
   ["papers", "论文阅读", BookOpen],
+  ["planner", "任务与安排", CalendarCheck2],
   ["diagrams", "图解", Network],
   ["resources", "资源与模板", Box],
   ["publish", "发布中心", Send],
@@ -514,6 +517,9 @@ export default function App() {
               kind="diagram"
               onNew={onNew}
             />
+          )}
+          {view === "planner" && (
+            <TaskPlanner {...common} setDirty={setDirty} />
           )}
           {view === "editor" && (
             <Editor

@@ -1,0 +1,179 @@
+/* 发布中心：迁移、账号与分发面板，沿用工作台令牌而不覆盖全局样式。 */
+.publish-stack {
+  display: grid;
+  gap: 18px;
+}
+.publish-grid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+}
+.publish-panel {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.publish-panel > h2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 18px;
+  margin: 0;
+}
+.publish-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.publish-row > .button {
+  flex: none;
+}
+.publish-field {
+  display: grid;
+  gap: 6px;
+}
+.publish-field > span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.publish-columns {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+.publish-note {
+  padding: 12px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--soft);
+}
+.report-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.report-item {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: var(--surface-raised);
+}
+.report-item[data-ok="false"] {
+  border-color: var(--danger);
+}
+.report-item strong {
+  font-size: 13px;
+}
+.report-item p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.account-list,
+.job-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.account-card,
+.job-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-raised);
+}
+.account-card h3,
+.job-card h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.account-card p,
+.job-card p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.job-card header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.delivery-badge {
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  background: var(--soft);
+  white-space: nowrap;
+}
+.delivery-badge.is-success {
+  border-color: var(--success);
+  color: var(--success);
+  background: var(--green-soft);
+}
+.delivery-badge.is-warning {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+.delivery-badge.is-danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.job-card footer {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.job-warning {
+  font-size: 12px;
+  color: var(--warning);
+  margin: 0;
+}
+.target-list {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+.target-list label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+}
+.target-list input {
+  width: auto;
+}
+.file-picker {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 14px;
+  border: 1px dashed var(--control-line);
+  border-radius: 10px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.file-picker input {
+  display: none;
+}
+@media (max-width: 720px) {
+  .publish-grid,
+  .publish-columns {
+    grid-template-columns: 1fr;
+  }
+}

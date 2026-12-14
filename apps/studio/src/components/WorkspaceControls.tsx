@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
+  CalendarCheck2,
   Check,
   ChevronRight,
   FilePenLine,
@@ -109,6 +110,13 @@ export function SearchCommandDialog({
       description: "查看全部内容与项目",
       icon: FileText,
       run: () => navigate("library"),
+    },
+    {
+      id: "planner",
+      title: "打开任务与安排",
+      description: "查看待办、日期与一周计划",
+      icon: CalendarCheck2,
+      run: () => navigate("planner"),
     },
     {
       id: "settings",

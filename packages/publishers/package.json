@@ -3,5 +3,8 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "exports": "./index.mjs"
+  "exports": "./index.mjs",
+  "dependencies": {
+    "gray-matter": "^4.0.3"
+  }
 }

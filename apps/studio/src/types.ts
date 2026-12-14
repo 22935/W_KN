@@ -1,5 +1,6 @@
 import type { ContentDocument } from "@yanshan/content";
 export type { ContentDocument };
+export type { WorkItem } from "@yanshan/content";
 export interface BaseEntity {
   id: string;
   version: number;
@@ -39,6 +40,7 @@ export interface State {
   projects: Project[];
   templates: Template[];
   tasks: Task[];
+  workItems: import("@yanshan/content").WorkItem[];
   site: { name: string; englishName: string; description: string };
   capabilities: Record<string, unknown>;
   git: { ready: boolean; status: string; hasRemote: boolean };
@@ -55,3 +57,55 @@ export const kindLabels = {
   paper: "阅读论文",
   diagram: "图解",
 };
+
+export type PlatformId = "csdn" | "juejin" | "zhihu" | "wechat";
+export interface PlatformEntry {
+  id: PlatformId;
+  name: string;
+}
+export interface Account extends BaseEntity {
+  platform: PlatformId;
+  name: string;
+}
+export type DeliveryStatus =
+  | "queued"
+  | "running"
+  | "prepared"
+  | "needs-manual"
+  | "needs-review"
+  | "needs-verification"
+  | "failed"
+  | "confirmed-by-author";
+export interface DeliveryPost {
+  title: string;
+  body: string;
+  date: string;
+  description: string;
+  category: string;
+  tags: string[];
+  cover: string;
+  source: string;
+  sample: boolean;
+  featured: boolean;
+}
+export interface DeliveryJob extends BaseEntity {
+  accountId: string;
+  accountName: string;
+  platform: PlatformId;
+  title: string;
+  hash: string;
+  status: DeliveryStatus;
+  mode: "package" | "browser";
+  documentId: string | null;
+  post: DeliveryPost;
+  warnings: string[];
+  message: string;
+  remoteUrl: string | null;
+  confirmedAt: string | null;
+}
+export interface MigrationReport {
+  name: string;
+  ok: boolean;
+  message: string;
+  warnings: string[];
+}

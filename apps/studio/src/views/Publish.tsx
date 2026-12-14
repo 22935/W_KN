@@ -1,35 +1,41 @@
-import { useEffect, useState } from "react";
-import {
-  Github,
-  GitBranch,
-  ArrowUpRight,
-  Upload,
-  UserRound,
-  Import,
-  PackageCheck,
-} from "lucide-react";
+import { useState } from "react";
+import { Github, GitBranch, Upload } from "lucide-react";
 import type { ViewProps } from "../types";
 import { Header, Button, External, Empty } from "../components/Shared";
 import { api, errorText } from "../api";
-interface Legacy {
-  accounts: { id: string; name: string; platform: string }[];
-  jobs: {
-    id: string;
-    title: string;
-    status: string;
-    accountName: string;
-    message: string;
-  }[];
-}
+import MigrationPanel from "../publish/MigrationPanel";
+import AccountsPanel from "../publish/AccountsPanel";
+import DeliveryPanel from "../publish/DeliveryPanel";
+import { useDelivery } from "../publish/useDelivery";
+import "../publish/publish.css";
+
+// One publishing surface: repository sync, migration, accounts and delivery all live here.
 export default function Publish({ state, notify, reload, open }: ViewProps) {
-  const [legacy, setLegacy] = useState<Legacy | null>(null);
+  const delivery = useDelivery(notify);
   const [result, setResult] = useState("");
-  useEffect(() => {
-    api<Legacy>("/state")
-      .then(setLegacy)
-      .catch((e) => notify(errorText(e)));
-  }, [notify]);
-  const docs = state.documents.filter((d) => d.metadata.publicId);
+  const docs = state.documents.filter((doc) => doc.metadata.publicId);
+
+  const sync = async () => {
+    if (
+      !confirm(
+        "提交公开内容并推送当前 Git 分支到 GitHub / Gitee？请先核对文章版本。",
+      )
+    )
+      return;
+    try {
+      const res = await api<{ message: string }>(
+        "/v1/publish/sync",
+        "POST",
+        {},
+      );
+      setResult(res.message);
+      notify(res.message);
+      await reload();
+    } catch (cause) {
+      notify(errorText(cause));
+    }
+  };
+
   return (
     <>
       <Header
@@ -56,29 +62,7 @@ export default function Publish({ state, notify, reload, open }: ViewProps) {
           <pre className="git-output">
             {state.git.status || "仓库没有未提交的内容变更"}
           </pre>
-          <Button
-            disabled={!state.git.hasRemote}
-            onClick={async () => {
-              if (
-                !confirm(
-                  "提交公开内容并推送当前 Git 分支到 GitHub / Gitee？请先核对文章版本。",
-                )
-              )
-                return;
-              try {
-                const res = await api<{ message: string }>(
-                  "/git/push",
-                  "POST",
-                  {},
-                );
-                setResult(res.message);
-                notify(res.message);
-                await reload();
-              } catch (e) {
-                notify(errorText(e));
-              }
-            }}
-          >
+          <Button disabled={!state.git.hasRemote} onClick={sync}>
             <Upload size={16} />
             提交公开内容并同步
           </Button>
@@ -88,40 +72,21 @@ export default function Publish({ state, notify, reload, open }: ViewProps) {
             </p>
           )}
         </section>
-        <section className="panel">
-          <p className="eyebrow">PUBLISHING TOOLKIT</p>
-          <h2>沿用可靠的交付流程</h2>
-          <div className="toolkit-links">
-            <a href="/legacy/?view=imports">
-              <Import size={21} />
-              <div>
-                <strong>CSDN 内容迁移</strong>
-                <p>链接 / Markdown / 完整 HTML 导入</p>
-              </div>
-              <ArrowUpRight size={16} />
-            </a>
-            <a href="/legacy/?view=accounts">
-              <UserRound size={21} />
-              <div>
-                <strong>平台与账号</strong>
-                <p>{legacy?.accounts.length || 0} 个账号 · 独立浏览器会话</p>
-              </div>
-              <ArrowUpRight size={16} />
-            </a>
-            <a href="/legacy/?view=deliveries">
-              <PackageCheck size={21} />
-              <div>
-                <strong>多平台分发</strong>
-                <p>交付包、编辑器辅助与结果核对</p>
-              </div>
-              <ArrowUpRight size={16} />
-            </a>
-          </div>
-          <p className="caption">
-            浏览器填入与文件准备不代表远端发布成功。图片上传、验证码与最终提交可能仍需人工接续。
-          </p>
-        </section>
+        <AccountsPanel
+          platforms={delivery.platforms}
+          accounts={delivery.accounts}
+          notify={notify}
+          onChanged={delivery.reload}
+        />
       </div>
+      <MigrationPanel notify={notify} onImported={reload} />
+      <DeliveryPanel
+        state={state.documents}
+        accounts={delivery.accounts}
+        jobs={delivery.jobs}
+        notify={notify}
+        refresh={delivery.refresh}
+      />
       <div className="section-heading">
         <div>
           <p className="eyebrow">PUBLIC EXPORTS</p>
@@ -145,14 +110,13 @@ export default function Publish({ state, notify, reload, open }: ViewProps) {
                 </p>
               </div>
               <span className="type-label">公开源文件</span>
-              <ArrowUpRight size={16} />
             </button>
           ))}
         </div>
       ) : (
         <Empty
           title="还没有公开导出"
-          text="在写作页保存并核对后，选择“写入公开目录”。"
+          text="在写作页保存并核对后，选择写入公开目录。"
         />
       )}
     </>

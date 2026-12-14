@@ -1,8 +1,8 @@
 import {readFile,writeFile,mkdir,access} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import * as cheerio from 'cheerio';
-import {extractCsdnHtml,fetchRestricted,localizeImages} from '../studio/lib/import.mjs';
-import {postMarkdown,csdnArticleId} from '../studio/lib/content.mjs';
+import {extractCsdnHtml,fetchRestricted,localizeImages} from '../packages/migration/index.mjs';
+import {postMarkdown,csdnArticleId} from '../packages/content/markdown.mjs';
 import {createHash} from 'node:crypto';
 import {setTimeout as pause} from 'node:timers/promises';
 

@@ -2,7 +2,9 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
-import { documentSchema, fromLegacy, toLegacy } from "../content/index.mjs";
+import { documentSchema, fromLegacy } from "../content/index.mjs";
+import { workItemSchema } from "../content/work-item.mjs";
+import { accountSchema, deliverySchema } from "../content/delivery.mjs";
 
 export const failure = (message, status = 400) =>
   Object.assign(new Error(message), { status });
@@ -33,6 +35,7 @@ export async function openPlatform(directory) {
       set: db.prepare(
         "INSERT OR REPLACE INTO settings(key,payload) VALUES(?,?)",
       ),
+      unset: db.prepare("DELETE FROM settings WHERE key=?"),
     };
     const transaction = (fn) => {
       db.exec("BEGIN IMMEDIATE");
@@ -49,6 +52,7 @@ export async function openPlatform(directory) {
     const list = (kind) => stmt.list.all(kind).map(parse);
     const setting = (key, fallback) => parse(stmt.setting.get(key)) ?? fallback;
     const set = (key, value) => stmt.set.run(key, JSON.stringify(value));
+    const unset = (key) => stmt.unset.run(key);
     function save(kind, input, id = randomUUID(), expected) {
       const old = get(kind, id);
       if (old && expected !== undefined && old.version !== expected)
@@ -111,10 +115,6 @@ export async function openPlatform(directory) {
         "document",
         {
           ...value,
-          ...(value.kind === "article" &&
-          (old?.legacyDraft || !value.metadata.publicId)
-            ? { legacyDraft: true }
-            : {}),
           ...(old?.publishedVersion
             ? { publishedVersion: old.publishedVersion }
             : {}),
@@ -123,8 +123,63 @@ export async function openPlatform(directory) {
         expected,
       );
     }
+    function saveWorkItem(input, id, expected) {
+      const value = workItemSchema.parse(input);
+      const old = id ? get("workItem", id) : null;
+      if (id && !old) throw failure("任务不存在", 404);
+      if (id && (!Number.isInteger(expected) || expected < 1))
+        throw failure("缺少预期版本号");
+      if (old && old.version !== expected)
+        throw failure("任务已有新版本，请核对后保存", 409);
+      if (value.projectId && !get("project", value.projectId))
+        throw failure("关联项目不存在");
+      if (value.documentId && !get("document", value.documentId))
+        throw failure("关联内容不存在");
+      return save(
+        "workItem",
+        {
+          ...value,
+          completedAt:
+            value.status === "done"
+              ? old?.status === "done"
+                ? old.completedAt
+                : new Date().toISOString()
+              : null,
+        },
+        id,
+        expected,
+      );
+    }
+    function removeWorkItem(id, expected) {
+      const old = get("workItem", id);
+      if (!old) throw failure("任务不存在", 404);
+      if (!Number.isInteger(expected) || expected < 1)
+        throw failure("缺少预期版本号");
+      if (old.version !== expected)
+        throw failure("任务已有新版本，请核对后删除", 409);
+      remove("workItem", id);
+    }
+    function saveAccount(input, id, expected) {
+      const value = accountSchema.parse(input);
+      return save("account", value, id, expected);
+    }
+    function saveDelivery(input, id, expected) {
+      const value = deliverySchema.parse(input);
+      // A new delivery must point at a kept account; historical records stay untouched.
+      if (!id && !get("account", value.accountId))
+        throw failure("所选账号不存在");
+      return save("deliveryJob", value, id, expected);
+    }
     function remove(kind, id) {
       if (!get(kind, id)) throw failure("记录不存在", 404);
+      if (
+        ["document", "project"].includes(kind) &&
+        list("workItem").some(
+          (item) =>
+            item[kind === "document" ? "documentId" : "projectId"] === id,
+        )
+      )
+        throw failure("任务仍关联这项内容，请先在任务中解除关联", 409);
       if (
         kind === "asset" &&
         [...list("document"), ...list("revision")].some(
@@ -138,6 +193,7 @@ export async function openPlatform(directory) {
         list("document").some((d) => d.projectId === id)
       )
         throw failure("项目仍包含文档，请先移动文档", 409);
+      // Delivery records keep their own snapshot, so removing an account never rewrites history.
       stmt.del.run(kind, id);
     }
     function snapshot(id) {
@@ -150,47 +206,7 @@ export async function openPlatform(directory) {
         hash: createHash("sha256").update(JSON.stringify(doc)).digest("hex"),
       });
     }
-    const legacyRead = () => {
-      const assets = list("asset");
-      return {
-        ...setting("legacy", { accounts: [], jobs: [] }),
-        drafts: list("document")
-          .filter((d) => d.legacyDraft)
-          .map((doc) => toLegacy(doc, assets)),
-      };
-    };
-    function legacyWrite(next) {
-      return transaction(() => {
-        const assets = list("asset");
-        for (const doc of list("document").filter((d) => d.legacyDraft))
-          if (!next.drafts.some((d) => d.id === doc.id))
-            stmt.del.run("document", doc.id);
-        for (const post of next.drafts) {
-          const old = get("document", post.id);
-          const converted = fromLegacy(post);
-          if (
-            !old ||
-            JSON.stringify(toLegacy(old, assets)) !== JSON.stringify(post)
-          )
-            save(
-              "document",
-              {
-                ...old,
-                ...converted,
-                status: old?.status || converted.status,
-                metadata: { ...old?.metadata, ...converted.metadata },
-                assetIds: old?.assetIds || [],
-                projectId: old?.projectId || null,
-                legacyDraft: true,
-              },
-              post.id,
-              old?.version,
-            );
-        }
-        const { drafts, ...state } = next;
-        set("legacy", state);
-      });
-    }
+    // One-time migration of the pre-platform state file; the original is never overwritten.
     if (!setting("legacy-migrated", false)) {
       let state = { drafts: [], accounts: [], jobs: [] };
       try {
@@ -209,14 +225,47 @@ export async function openPlatform(directory) {
       }
       transaction(() => {
         for (const draft of state.drafts)
-          save(
-            "document",
-            { ...fromLegacy(draft), legacyDraft: true },
-            draft.id,
-          );
-        const { drafts, ...legacy } = state;
-        set("legacy", legacy);
+          save("document", fromLegacy(draft), draft.id);
+        set("legacy", { accounts: state.accounts, jobs: state.jobs });
         set("legacy-migrated", true);
+      });
+    }
+    // Accounts and delivery records become first-class entities; nothing is kept in settings.
+    if (!setting("legacy-deliveries-migrated", false)) {
+      const legacy = setting("legacy", { accounts: [], jobs: [] });
+      transaction(() => {
+        for (const account of legacy.accounts || [])
+          if (account?.id)
+            save(
+              "account",
+              {
+                platform: account.platform,
+                name: String(account.name || account.platform),
+              },
+              account.id,
+            );
+        for (const job of legacy.jobs || [])
+          if (job?.id && job.post)
+            save(
+              "deliveryJob",
+              {
+                accountId: job.accountId,
+                accountName: job.accountName || "",
+                platform: job.platform,
+                title: job.title,
+                hash: job.hash,
+                status: job.status,
+                mode: job.mode,
+                post: job.post,
+                warnings: job.warnings || [],
+                message: job.message || "",
+                remoteUrl: job.remoteUrl || null,
+                confirmedAt: job.confirmedAt || null,
+              },
+              job.id,
+            );
+        unset("legacy");
+        set("legacy-deliveries-migrated", true);
       });
     }
     return {
@@ -226,13 +275,16 @@ export async function openPlatform(directory) {
       list,
       save,
       saveDocument,
+      saveWorkItem,
+      saveAccount,
+      saveDelivery,
+      removeWorkItem,
       remove,
       snapshot,
       transaction,
       setting,
       set,
-      legacyRead,
-      legacyWrite,
+      unset,
       close: () => db.close(),
     };
   } catch (error) {

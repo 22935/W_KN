@@ -3,5 +3,12 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "exports": "./index.mjs"
+  "exports": {
+    ".": "./index.mjs",
+    "./assets": "./assets.mjs",
+    "./backup": "./backup.mjs"
+  },
+  "dependencies": {
+    "fflate": "^0.8.2"
+  }
 }

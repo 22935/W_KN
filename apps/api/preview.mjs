@@ -1,7 +1,7 @@
 import { Marked } from "marked";
 import { randomUUID } from "node:crypto";
 import katex from "katex";
-import { renderMarkdown } from "../../studio/lib/content.mjs";
+import { renderMarkdown } from "../../packages/content/markdown.mjs";
 export function renderPreview(body) {
   const formulas = [];
   const prefix = `YS${randomUUID().replaceAll("-", "")}FORMULA`;

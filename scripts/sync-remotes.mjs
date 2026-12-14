@@ -1,4 +1,4 @@
-import {syncRemotes} from '../studio/lib/git-sync.mjs';
+import {syncRemotes} from '../packages/publishers/git-sync.mjs';
 try{
   const result=await syncRemotes(process.cwd());
   for(const item of result.results)console.log(`${item.remote}: ${item.status}${item.reason?' — '+item.reason:''}`);

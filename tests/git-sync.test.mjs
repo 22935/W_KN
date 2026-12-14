@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,rm,writeFile,mkdir,readFile}from'node:fs/promises';
 import{join,resolve,sep}from'node:path';import{tmpdir}from'node:os';
 import{execFile}from'node:child_process';import{promisify}from'node:util';
-import{syncRemotes}from'../studio/lib/git-sync.mjs';
+import{syncRemotes}from'../packages/publishers/git-sync.mjs';
 const exec=promisify(execFile);
 test('GitHub 与 Gitee 推送同一提交；一个远端失败时报告部分成功',async t=>{
  const root=await mkdtemp(join(tmpdir(),'wkn-sync-'));t.after(async()=>{assert.ok(resolve(root).startsWith(resolve(tmpdir())+sep));assert.ok(root.includes('wkn-sync-'));await rm(root,{recursive:true,force:true});});

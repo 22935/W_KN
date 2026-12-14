@@ -1,8 +1,10 @@
-// Keep verified publishing adapters behind one boundary during the workspace migration.
+// Publishing adapters stay behind one boundary: repository writes and remote sync.
 export {
   listPublicPosts,
   writePublicPost,
-  pushBlog,
+  deletePublicPost,
   gitStatus,
-} from "../../studio/lib/publish.mjs";
-export { syncRemotes } from "../../studio/lib/git-sync.mjs";
+  pushBlog,
+  postIdValid,
+} from "./publish.mjs";
+export { syncRemotes } from "./git-sync.mjs";

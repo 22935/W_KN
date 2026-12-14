@@ -4,6 +4,7 @@ import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openPlatform } from "../packages/storage/index.mjs";
+import { toLegacy } from "../packages/content/index.mjs";
 import { renderPreview } from "../apps/api/preview.mjs";
 
 test("SQLite migrates legacy drafts once, persists shared edits and rejects stale writes", async () => {
@@ -38,7 +39,7 @@ test("SQLite migrates legacy drafts once, persists shared edits and rejects stal
       () => db.saveDocument({ ...old, body: "过期" }, old.id, old.version),
       (e) => e.status === 409,
     );
-    assert.equal(db.legacyRead().drafts[0].body, "修改后");
+    assert.equal(db.get("document", "draft-old").body, "修改后");
     db.close();
     db = await openPlatform(root);
     assert.equal(db.get("document", "draft-old").body, "修改后");
@@ -64,8 +65,8 @@ test("invalid legacy state is never replaced with an empty database", async () =
   }
 });
 
-test("legacy distribution maps image links without rewriting untouched documents", async () => {
-  const root = await mkdtemp(join(tmpdir(), "yanshan-legacy-assets-"));
+test("exporting converts private resource links without rewriting the stored document", async () => {
+  const root = await mkdtemp(join(tmpdir(), "yanshan-export-"));
   let db;
   try {
     db = await openPlatform(root);
@@ -80,20 +81,73 @@ test("legacy distribution maps image links without rewriting untouched documents
       body: `![图](/api/v1/assets/${asset.id}/file)`,
       assetIds: [asset.id],
     });
-    const state = db.legacyRead();
-    assert.equal(state.drafts[0].body, `![图](/images/imported/${asset.key})`);
-    state.accounts.push({ id: "account-1", platform: "csdn" });
-    db.legacyWrite(state);
+    // Conversion happens only in the exported copy; the stored row stays untouched.
+    assert.equal(
+      toLegacy(doc, [asset]).body,
+      `![图](/images/imported/${asset.key})`,
+    );
     assert.equal(db.get("document", doc.id).version, doc.version);
     assert.equal(db.get("document", doc.id).body, doc.body);
-    state.drafts[0].title = "旧编辑器修改标题";
-    db.legacyWrite(state);
-    const saved = db.get("document", doc.id);
-    assert.equal(saved.title, "旧编辑器修改标题");
+    const saved = db.saveDocument(
+      { ...doc, title: "修改标题" },
+      doc.id,
+      doc.version,
+    );
+    assert.equal(saved.title, "修改标题");
     assert.equal(saved.status, "ready");
     assert.deepEqual(saved.assetIds, [asset.id]);
-    db.saveDocument({ ...saved, kind: "paper" }, saved.id, saved.version);
-    assert.equal(db.legacyRead().drafts.length, 0);
+  } finally {
+    db?.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("accounts and delivery records become entities instead of settings", async () => {
+  const root = await mkdtemp(join(tmpdir(), "yanshan-delivery-store-"));
+  let db;
+  try {
+    await writeFile(
+      join(root, "state.json"),
+      JSON.stringify({
+        drafts: [],
+        accounts: [{ id: "account-1", platform: "csdn", name: "旧账号" }],
+        jobs: [
+          {
+            id: "job-1",
+            accountId: "account-1",
+            accountName: "旧账号",
+            platform: "csdn",
+            title: "旧文章",
+            hash: "0123456789abcdef",
+            status: "prepared",
+            mode: "package",
+            post: {
+              title: "旧文章",
+              body: "正文",
+              date: "2024-01-02",
+              description: "",
+              category: "随笔手记",
+              tags: [],
+              cover: "",
+              source: "",
+              sample: false,
+              featured: false,
+            },
+            warnings: [],
+            message: "交付文件已生成",
+          },
+        ],
+      }),
+    );
+    db = await openPlatform(root);
+    assert.equal(db.list("account")[0].name, "旧账号");
+    assert.equal(db.list("deliveryJob")[0].status, "prepared");
+    // Nothing is kept in settings after migration.
+    assert.equal(db.setting("legacy", "<unset>"), "<unset>");
+    db.close();
+    db = await openPlatform(root);
+    assert.equal(db.list("account").length, 1);
+    assert.equal(db.list("deliveryJob").length, 1);
   } finally {
     db?.close();
     await rm(root, { recursive: true, force: true });

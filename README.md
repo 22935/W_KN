@@ -47,7 +47,7 @@ npm run preview
 | 图解工坊       | Mermaid 编辑 / 预览 / 保存 / 源码导出，draw.io 源文件上传和下载                             | draw.io 嵌入编辑、科研绘图引擎、动态图解与图像导出 |
 | 资源与模板     | 图片 / PDF / Markdown / draw.io 资源管理，文档关联、引用保护、内置写作 / 图解 / 提示模板    | 模板参数编辑器与科研图形模板引擎                   |
 | AI 助手        | 提示准备与复制、自定义提示模板、润色 / 翻译 / 摘要的手动输入输出记录                        | 模型供应商调用、密钥管理、流式结果与差异采纳       |
-| 发布中心       | 写入公开目录，GitHub / Gitee 双远端同步，保留旧迁移与多账号交付流程                         | 任意平台无人值守最终发布                           |
+| 发布中心       | 写入公开目录，GitHub / Gitee 双远端同步，内容迁移与多账号交付在同一界面完成                 | 任意平台无人值守最终发布                           |
 | 数据管理       | SQLite 持久化、旧草稿迁移、版本化 ZIP 备份和停服恢复                                        | 多设备自动同步                                     |
 | LaTeX 与服务器 | 已定义扩展边界，当前可使用 Markdown 中的公式                                                | `.tex` 项目管理、隔离编译、服务器认证与部署编排    |
 
@@ -94,7 +94,7 @@ Markdown 是唯一持久化正文，画布不维护另一份可写内容。仅�
 npm run migrate:csdn -- Hismybestlove
 ```
 
-命令跳过已有文章，遇到验证暂停。原始 HTML、缓存和完整 JSON 报告保存在 `.local/migration/`。受限时可以在自己的浏览器正常完成验证，或使用本人已有导出文件。旧迁移、账号和分发界面位于 `/legacy/`，与统一工作台共享当前会话与数据库。
+命令跳过已有文章，遇到验证暂停。原始 HTML、缓存和完整 JSON 报告保存在 `.local/migration/`。受限时可以在自己的浏览器正常完成验证，或使用本人已有导出文件。迁移、账号与分发都在发布中心完成，与统一工作台共享当前会话与数据库。
 
 ## 多平台与多账号
 
@@ -131,20 +131,20 @@ Remove-Item Env:YANSHAN_RESTORE
 
 ```text
 apps/site/             Astro 应用入口，复用根目录公开内容与页面
-apps/studio/           React + Vite + TypeScript 私人工作台
-apps/api/              Express API、会话、资源、预览与模块路由
-packages/content/      文档与任务 schema、内容类型
-packages/storage/      SQLite、旧数据适配、备份与恢复
+apps/studio/           React + Vite + TypeScript 私人工作台（唯一界面）
+apps/api/              Express API：会话、安全中间件与 /api/v1 模块路由
+packages/content/      文档、任务、账号与分发 schema，Markdown 与画布契约
+packages/storage/      SQLite 单一事实来源、资源落盘与备份恢复
 packages/ui/           明暗主题设计 token
-packages/publishers/   现有 Git 与分发模块的接入边界
-src/                   公开博客页面、文章与样式（兼容保留）
-studio/lib/            已验证的导入、图片、交付与 Git 适配器
-studio/web/            旧迁移与多账号辅助界面
+packages/publishers/   公开目录写入、Git 提交与双远端同步
+packages/migration/    CSDN 抓取、HTML 转换与图片本地化
+packages/delivery/     平台账号浏览器会话、交付包与隔离转交页面
+src/                   公开博客页面、文章与样式
 .local/                私有数据（已忽略）
 tests/                 单元、API、浏览器与部署验证
 ```
 
-统一 API 在 `/api/v1`，旧 `/api` 路由用于兼容辅助工具。结构化块保留版本化内容契约；当前写作仍以 Markdown 源码为编辑来源，不承诺任意格式无损转换。
+所有能力只通过 `/api/v1` 提供，旧 `/api` 路由与旧工作台界面已移除；账号与分发记录与文档一样保存在 SQLite 实体表中。结构化块保留版本化内容契约；当前写作仍以 Markdown 源码为编辑来源，不承诺任意格式无损转换。
 
 GitHub Pages 在仓库 **Settings → Pages → Source** 选择 **GitHub Actions**。推送 `main` 后工作流测试、构建并部署，自动配置域名及仓库子路径。Gitee 同步是源码备份，不代表已经启用 Gitee Pages。保持两个实际远端后可以运行：
 
@@ -167,6 +167,6 @@ npm run test:e2e
 npm run test:deployment
 ```
 
-浏览器流程使用临时数据，不向你的 `.local/` 写测试记录。截图在已忽略的 `test-results/`。部署检查会短暂创建测试文章并重新构建，运行时不要另起构建。测试覆盖旧数据迁移、版本冲突、引用保护、备份恢复与路径校验、会话鉴权、真实页面模块保存、公式 / 图解、响应式布局、旧迁移和双账号交付。
+浏览器流程使用临时数据，不向你的 `.local/` 写测试记录。截图在已忽略的 `test-results/`。部署检查会短暂创建测试文章并重新构建，运行时不要另起构建。测试覆盖旧数据迁移、版本冲突、引用保护、备份恢复与路径校验、会话鉴权、真实页面模块保存、公式 / 图解、响应式布局、内容迁移和双账号交付。
 
 后续实施范围与决策见 [平台设计](docs/superpowers/specs/2026-11-15-yanshan-platform-design.md) 和 [实施计划](docs/superpowers/plans/2026-11-15-yanshan-platform.md)。

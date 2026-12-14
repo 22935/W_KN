@@ -24,6 +24,7 @@ import {
   getRecentItems,
   relativeDate,
 } from "../lib/workspace.mjs";
+import { getPlannerData } from "../lib/work-items.mjs";
 
 const icons = {
   article: FileText,
@@ -58,6 +59,7 @@ export default function Overview({
   const [details, setDetails] = useState<ContentDocument | null>(null);
   const dashboard = getDashboardData(state);
   const continuing = dashboard.continuing;
+  const plan = getPlannerData(state.workItems || []);
   const project = state.projects.find(
     (item) => item.id === continuing?.projectId,
   );
@@ -218,6 +220,24 @@ export default function Overview({
         )}
       </section>
 
+      <button
+        className="dashboard-plan-strip"
+        onClick={() => navigate("planner")}
+      >
+        <span>
+          <CalendarDays size={18} />
+          <strong>今天的安排</strong>
+        </span>
+        <p>
+          {plan.today.length
+            ? plan.today.length + " 项待推进，先做一件重要的事。"
+            : "还没有安排，给今天留一点从容。"}
+        </p>
+        {!!plan.overdue.length && (
+          <small>{plan.overdue.length} 项待重新安排</small>
+        )}
+        <ArrowRight size={16} />
+      </button>
       <div className="dashboard-main-grid">
         <section
           className="dashboard-panel recent-panel"

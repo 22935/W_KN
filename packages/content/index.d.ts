@@ -72,7 +72,6 @@ export interface ContentDocument {
   metadata: DocumentMetadata;
   createdAt: string;
   updatedAt: string;
-  legacyDraft?: boolean;
   publishedVersion?: number;
 }
 export interface Entity {
@@ -81,6 +80,22 @@ export interface Entity {
   createdAt: string;
   updatedAt: string;
   [key: string]: unknown;
+}
+export interface WorkItem {
+  id: string;
+  schemaVersion: number;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  title: string;
+  notes: string;
+  scheduledDate: string | null;
+  scheduledTime: string | null;
+  priority: "low" | "normal" | "high";
+  status: "todo" | "doing" | "done";
+  projectId: string | null;
+  documentId: string | null;
+  completedAt: string | null;
 }
 export const SCHEMA_VERSION: number;
 export const kinds: DocumentKind[];
