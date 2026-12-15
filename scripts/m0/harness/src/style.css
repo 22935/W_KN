@@ -1,0 +1,4 @@
+body { margin: 0; font-family: system-ui, sans-serif; }
+main { display: flex; flex-direction: column; height: 100vh; }
+nav { display: flex; gap: 8px; align-items: center; padding: 8px; border-bottom: 1px solid #ddd; }
+.visual-editor, .source-editor { flex: 1; overflow: auto; padding: 16px; }
