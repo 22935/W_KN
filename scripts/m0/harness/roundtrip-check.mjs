@@ -18,6 +18,10 @@ const fixtures = [
   "```python\nx = '$$'\n\nprint(x)\n```\n\n$$\na^2\n$$\n",
   '~~~js\n```\n~~~\n',
   '## 中文\n\n> 一段引文\n>\n> 下一段\n\n- [x] task\n  - child\n',
+  // 提案 §5.2 点名的 Mermaid 与脚注：语料库 28 篇文章中两者均为 0 覆盖，
+  // 用 fixture 补齐门槛 2 的语法类别（M0 执行期对计划 fixture 集的补充）。
+  '## 图解\n\n```mermaid\nflowchart LR\n  A-->B\n```\n',
+  '段落文字带脚注[^1]。\n\n[^1]: 脚注内容。\n',
 ];
 
 // 关键语法类别的存活标记（门槛 4：未知/危险语法的处置被记录而非静默丢弃）。
@@ -28,6 +32,8 @@ const syntaxTokens = {
   'fixture-5': ['$$', 'a^2', "x = '$$'", 'print(x)'],
   'fixture-6': ['~~~'],
   'fixture-7': ['## 中文', '> 一段引文', '- [x] task'],
+  'fixture-8': ['```mermaid', 'flowchart LR', 'A-->B'],
+  'fixture-9': ['[^1]:', '脚注内容'],
 };
 
 const postsDir = new URL('../../../src/content/posts/', import.meta.url);
