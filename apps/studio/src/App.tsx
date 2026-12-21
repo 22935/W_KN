@@ -222,6 +222,8 @@ export default function App() {
       hydrateRoute(route);
     };
     window.addEventListener("popstate", onPop);
+    // 直接改写 location.hash（如测试或外部链接）触发 hashchange 而非 popstate。
+    window.addEventListener("hashchange", onPop);
     const initial = parseRoute(location.hash);
     if (
       (initial.view === "editor" || initial.view === "reader") &&
@@ -232,7 +234,10 @@ export default function App() {
     } else {
       hydrateRoute(initial);
     }
-    return () => window.removeEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("hashchange", onPop);
+    };
   }, [hydrateRoute]);
 
   useEffect(() => {
@@ -339,9 +344,7 @@ export default function App() {
     if (target === "library" && resetFilters) setLibrary(emptyFilters());
     setView(target);
     setMenu(false);
-    const route = { ...baseRoute(), view: target as Route["view"] };
-    if (target === "library") route.projectId = "all";
-    writeRoute(route);
+    writeRoute({ ...baseRoute(), view: target as Route["view"] });
     return true;
   };
   const open = (doc: ContentDocument) => {

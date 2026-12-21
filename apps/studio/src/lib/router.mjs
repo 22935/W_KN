@@ -149,7 +149,11 @@ export function serializeRoute(route) {
     path = route.documentId
       ? `/documents/${encodeURIComponent(route.documentId)}`
       : "/documents/new";
-  } else if (route?.view === "library" && route?.projectId) {
+  } else if (
+    route?.view === "library" &&
+    route?.projectId &&
+    route.projectId !== "all"
+  ) {
     path = `/projects/${encodeURIComponent(route.projectId)}`;
     params.delete("project");
   } else if (route?.view === "notfound") {
