@@ -28,6 +28,12 @@ import {
 import type { ContentDocument, State } from "./types";
 import { kindLabels } from "./types";
 import { api, ApiError, errorText } from "./api";
+import {
+  parseRoute,
+  resolveDocumentView,
+  serializeRoute,
+  type Route,
+} from "./lib/router.mjs";
 import Overview from "./views/Overview";
 import LibraryView from "./views/Library";
 import Editor from "./views/Editor";
@@ -58,7 +64,39 @@ const navigation = [
   ["publish", "发布中心", Send],
   ["settings", "设置", Settings],
 ] as const;
+const MAIN_VIEWS = new Set<string>(navigation.map(([id]) => id));
 const PaperReader = lazy(() => import("./views/PaperReader"));
+
+interface LibraryFilters {
+  filter: string;
+  project: string;
+  month: boolean;
+  search: string;
+  sort: string;
+  layout: "list" | "grid";
+  scope: string;
+}
+const emptyFilters = (): LibraryFilters => ({
+  filter: "all",
+  project: "all",
+  month: false,
+  search: "",
+  sort: "updated",
+  layout: "list",
+  scope: "all",
+});
+const baseRoute = (): Route => ({
+  view: "overview",
+  documentId: null,
+  projectId: null,
+  kind: null,
+  month: false,
+  scope: null,
+  sort: null,
+  search: null,
+  layout: null,
+  from: null,
+});
 
 const initialTheme = () => {
   try {
@@ -70,6 +108,8 @@ const initialTheme = () => {
 
 export default function App() {
   const [state, setState] = useState<State | null>(null);
+  const stateRef = useRef<State | null>(null);
+  stateRef.current = state;
   const [error, setError] = useState("");
   const [unauthorized, setUnauthorized] = useState(false);
   const [connected, setConnected] = useState(false);
@@ -77,6 +117,7 @@ export default function App() {
   const [view, setView] = useState("overview");
   const [selection, setSelection] = useState<ContentDocument | null>(null);
   const [kind, setKind] = useState<ContentDocument["kind"]>("article");
+  const [library, setLibrary] = useState<LibraryFilters>(emptyFilters);
   const [nonce, setNonce] = useState(0);
   const [notice, setNotice] = useState("");
   const [menu, setMenu] = useState(false);
@@ -85,11 +126,11 @@ export default function App() {
   const [creationOpen, setCreationOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [templateBody, setTemplateBody] = useState("");
-  const [libraryProject, setLibraryProject] = useState("all");
-  const [libraryMonth, setLibraryMonth] = useState(false);
   const dirty = useRef(false);
   const origin = useRef("library");
   const sidebarRef = useRef<HTMLElement>(null);
+  const routeRef = useRef<Route>(baseRoute());
+  const pendingRoute = useRef<Route | null>(null);
 
   const notify = useCallback((message: string) => setNotice(message), []);
   const setDirty = useCallback((value: boolean) => {
@@ -117,6 +158,90 @@ export default function App() {
       setRefreshing(false);
     }
   };
+
+  // 写入地址栏：pushState 不触发 popstate，不会和应用内部导航形成回环。
+  const writeRoute = useCallback((route: Route, replace = false) => {
+    const hash = serializeRoute(route);
+    routeRef.current = route;
+    if (location.hash === hash) return;
+    if (replace) history.replaceState(null, "", hash);
+    else history.pushState(null, "", hash);
+  }, []);
+
+  // 从地址栏恢复视图、文档与筛选，是刷新/后退/直达链接的唯一入口。
+  const hydrateRoute = useCallback((route: Route) => {
+    routeRef.current = route;
+    setMenu(false);
+    setSearchOpen(false);
+    setCreationOpen(false);
+    if (route.view === "notfound") {
+      setView("notfound");
+      return;
+    }
+    if (route.view === "editor" || route.view === "reader") {
+      const doc = route.documentId
+        ? stateRef.current?.documents.find((item) => item.id === route.documentId)
+        : null;
+      if (route.documentId && !doc) {
+        setView("notfound");
+        return;
+      }
+      setSelection(doc ?? null);
+      setKind(doc?.kind ?? (route.kind as ContentDocument["kind"]) ?? "article");
+      setTemplateBody("");
+      setView(doc ? resolveDocumentView(doc.kind) : "editor");
+      setNonce((value) => value + 1);
+      origin.current =
+        route.from && MAIN_VIEWS.has(route.from) ? route.from : "library";
+      return;
+    }
+    setLibrary({
+      filter: route.kind || "all",
+      project: route.projectId || "all",
+      month: route.month,
+      search: route.search || "",
+      sort: route.sort || "updated",
+      layout: route.layout || (route.view === "diagrams" ? "grid" : "list"),
+      scope: route.scope || "all",
+    });
+    setKind((route.kind as ContentDocument["kind"]) || "article");
+    setView(route.view);
+  }, []);
+
+  useEffect(() => {
+    const onPop = () => {
+      const route = parseRoute(location.hash);
+      if (
+        (route.view === "editor" || route.view === "reader") &&
+        route.documentId &&
+        !stateRef.current
+      ) {
+        pendingRoute.current = route;
+        return;
+      }
+      hydrateRoute(route);
+    };
+    window.addEventListener("popstate", onPop);
+    const initial = parseRoute(location.hash);
+    if (
+      (initial.view === "editor" || initial.view === "reader") &&
+      initial.documentId &&
+      !stateRef.current
+    ) {
+      pendingRoute.current = initial;
+    } else {
+      hydrateRoute(initial);
+    }
+    return () => window.removeEventListener("popstate", onPop);
+  }, [hydrateRoute]);
+
+  useEffect(() => {
+    if (state && pendingRoute.current) {
+      const route = pendingRoute.current;
+      pendingRoute.current = null;
+      hydrateRoute(route);
+    }
+  }, [state, hydrateRoute]);
 
   useEffect(() => {
     api("/v1/session", "POST", {})
@@ -211,9 +336,12 @@ export default function App() {
   const navigate = (target: string, resetFilters = true) => {
     if (!canLeave()) return false;
     dirty.current = false;
-    if (target === "library" && resetFilters) setLibraryMonth(false);
+    if (target === "library" && resetFilters) setLibrary(emptyFilters());
     setView(target);
     setMenu(false);
+    const route = { ...baseRoute(), view: target as Route["view"] };
+    if (target === "library") route.projectId = "all";
+    writeRoute(route);
     return true;
   };
   const open = (doc: ContentDocument) => {
@@ -222,10 +350,16 @@ export default function App() {
     dirty.current = false;
     setSelection(doc);
     setKind(doc.kind);
-    setView(doc.kind === "paper" ? "reader" : "editor");
+    setView(resolveDocumentView(doc.kind));
     setNonce((value) => value + 1);
     setSearchOpen(false);
     setMenu(false);
+    writeRoute({
+      ...baseRoute(),
+      view: resolveDocumentView(doc.kind),
+      documentId: doc.id,
+      from: origin.current,
+    });
   };
   const onNew = (value = "article", body?: string) => {
     if (!canLeave()) return;
@@ -239,10 +373,45 @@ export default function App() {
     setSearchOpen(false);
     setCreationOpen(false);
     setMenu(false);
+    writeRoute({
+      ...baseRoute(),
+      view: "editor",
+      kind: value,
+      from: origin.current,
+    });
   };
   const openProject = (id: string) => {
-    if (navigate("library")) setLibraryProject(id);
+    if (!navigate("library")) return;
+    setLibrary((old) => ({ ...old, project: id, month: false }));
+    writeRoute({ ...baseRoute(), view: "library", projectId: id }, true);
   };
+  const updateLibraryFilters = useCallback(
+    (patch: Partial<LibraryFilters>) => {
+      setLibrary((old) => {
+        const next = { ...old, ...patch };
+        const base = parseRoute(location.hash);
+        const targetView = MAIN_VIEWS.has(base.view)
+          ? (base.view as Route["view"])
+          : "library";
+        writeRoute(
+          {
+            ...baseRoute(),
+            view: targetView,
+            kind: next.filter !== "all" ? next.filter : null,
+            projectId: next.project !== "all" ? next.project : null,
+            month: next.month,
+            search: next.search || null,
+            sort: next.sort !== "updated" ? next.sort : null,
+            layout: next.layout === "grid" ? "grid" : null,
+            scope: next.scope !== "all" ? next.scope : null,
+          },
+          true,
+        );
+        return next;
+      });
+    },
+    [writeRoute],
+  );
   const toggleTheme = () =>
     setTheme((value) => (value === "light" ? "dark" : "light"));
 
@@ -296,7 +465,9 @@ export default function App() {
         ? kindLabels[kind]
         : view === "ai"
           ? "AI 辅助"
-          : navigation.find(([id]) => id === view)?.[1];
+          : view === "notfound"
+            ? "页面不存在"
+            : navigation.find(([id]) => id === view)?.[1];
 
   return (
     <>
@@ -349,7 +520,7 @@ export default function App() {
                   : undefined
               }
               onClick={() => {
-                if (id === "library") setLibraryProject("all");
+                if (id === "library") setLibrary((old) => ({ ...old, project: "all" }));
                 navigate(id);
               }}
             >
@@ -484,6 +655,14 @@ export default function App() {
                 : "")
           }
         >
+          {view === "notfound" && (
+            <div className="notfound-view">
+              <span className="notfound-mark">404</span>
+              <h1>这里没有可打开的内容</h1>
+              <p>链接可能已失效，或这份内容已经被删除。你可以返回工作台继续。</p>
+              <Button onClick={() => { navigate("overview"); }}>返回工作台</Button>
+            </div>
+          )}
           {view === "overview" && (
             <Overview
               {...common}
@@ -492,23 +671,37 @@ export default function App() {
               openProject={openProject}
               openMonth={() => {
                 if (navigate("library")) {
-                  setLibraryProject("all");
-                  setLibraryMonth(true);
+                  setLibrary((old) => ({
+                    ...old,
+                    project: "all",
+                    month: true,
+                  }));
+                  writeRoute(
+                    { ...baseRoute(), view: "library", projectId: "all", month: true },
+                    true,
+                  );
                 }
               }}
             />
           )}
           {view === "library" && (
             <LibraryView
-              key={libraryProject + (libraryMonth ? "-month" : "")}
+              key={library.project + library.filter + (library.month ? "-month" : "") + library.scope}
               {...common}
               onNew={onNew}
-              initialProject={libraryProject}
-              initialMonth={libraryMonth}
+              filters={library}
+              onFilters={updateLibraryFilters}
             />
           )}
           {view === "papers" && (
-            <LibraryView key="papers" {...common} kind="paper" onNew={onNew} />
+            <LibraryView
+              key="papers"
+              {...common}
+              kind="paper"
+              onNew={onNew}
+              filters={library}
+              onFilters={updateLibraryFilters}
+            />
           )}
           {view === "diagrams" && (
             <LibraryView
@@ -516,6 +709,8 @@ export default function App() {
               {...common}
               kind="diagram"
               onNew={onNew}
+              filters={library}
+              onFilters={updateLibraryFilters}
             />
           )}
           {view === "planner" && (

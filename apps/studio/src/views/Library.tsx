@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowDownWideNarrow,
   ArrowRight,
@@ -25,6 +25,16 @@ import { api, errorText } from "../api";
 import { relativeDate } from "../lib/workspace.mjs";
 import { getReaderState } from "../lib/paper-reader.mjs";
 
+export interface LibraryFilters {
+  filter: string;
+  project: string;
+  month: boolean;
+  search: string;
+  sort: string;
+  layout: "list" | "grid";
+  scope: string;
+}
+
 export default function LibraryView({
   state,
   open,
@@ -32,22 +42,28 @@ export default function LibraryView({
   notify,
   onNew,
   kind,
-  initialProject = "all",
-  initialMonth = false,
+  filters,
+  onFilters,
 }: ViewProps & {
   onNew: (kind?: string) => void;
   kind?: "paper" | "diagram";
-  initialProject?: string;
-  initialMonth?: boolean;
+  filters?: LibraryFilters;
+  onFilters?: (patch: Partial<LibraryFilters>) => void;
 }) {
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("all");
-  const [project, setProject] = useState(initialProject);
   const [newProject, setNewProject] = useState("");
-  const [grid, setGrid] = useState(kind === "diagram");
-  const [sort, setSort] = useState("updated");
-  const [monthOnly, setMonthOnly] = useState(initialMonth);
-  const [paperScope, setPaperScope] = useState("all");
+  // 筛选状态由应用壳层持有并写入地址，刷新/后退/直达均可恢复。
+  const search = filters?.search ?? "";
+  const filter = filters?.filter ?? "all";
+  const project = filters?.project ?? "all";
+  const sort = filters?.sort ?? "updated";
+  const monthOnly = filters?.month ?? false;
+  const paperScope = filters?.scope ?? "all";
+  const grid = filters?.layout ? filters.layout === "grid" : kind === "diagram";
+  const patch = (value: Partial<LibraryFilters>) => onFilters?.(value);
+  useEffect(() => {
+    if (kind && filters && filters.filter !== kind) patch({ filter: kind });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind]);
   const currentMonth = new Date();
   const docs = state.documents
     .filter(
@@ -82,7 +98,7 @@ export default function LibraryView({
     paper: BookOpen,
     diagram: Network,
   };
-  const filters = kind
+  const typeTabs = kind
     ? [[kind, kindLabels[kind]]]
     : [
         ["all", "全部内容"],
@@ -99,11 +115,13 @@ export default function LibraryView({
         ? "图解"
         : selectedProject?.name || "内容库";
   const clearFilters = () => {
-    setSearch("");
-    setFilter("all");
-    setProject("all");
-    setMonthOnly(false);
-    setPaperScope("all");
+    patch({
+      search: "",
+      filter: "all",
+      project: "all",
+      month: false,
+      scope: "all",
+    });
   };
 
   return (
@@ -151,7 +169,7 @@ export default function LibraryView({
               key={value}
               className={paperScope === value ? "active" : ""}
               aria-pressed={paperScope === value}
-              onClick={() => setPaperScope(value)}
+              onClick={() => patch({ scope: value })}
             >
               {label}
             </button>
@@ -160,12 +178,12 @@ export default function LibraryView({
       )}
       <div className="library-toolbar">
         <div className="tabs">
-          {filters.map(([id, label]) => (
+          {typeTabs.map(([id, label]) => (
             <button
               key={id}
               aria-pressed={filter === id || kind === id}
               className={filter === id || kind === id ? "active" : ""}
-              onClick={() => setFilter(id)}
+              onClick={() => patch({ filter: id })}
             >
               {label}
             </button>
@@ -174,7 +192,7 @@ export default function LibraryView({
         <div className="library-view-actions">
           <SearchField
             value={search}
-            onChange={setSearch}
+            onChange={(value) => patch({ search: value })}
             placeholder="筛选标题、标签与摘要"
           />
           <span className="view-toggle" role="group" aria-label="内容视图">
@@ -182,7 +200,7 @@ export default function LibraryView({
               className={"icon-button " + (!grid ? "active" : "")}
               aria-label="列表视图"
               aria-pressed={!grid}
-              onClick={() => setGrid(false)}
+              onClick={() => patch({ layout: "list" })}
             >
               <List size={18} />
             </button>
@@ -190,7 +208,7 @@ export default function LibraryView({
               className={"icon-button " + (grid ? "active" : "")}
               aria-label="网格视图"
               aria-pressed={grid}
-              onClick={() => setGrid(true)}
+              onClick={() => patch({ layout: "grid" })}
             >
               <LayoutGrid size={17} />
             </button>
@@ -205,7 +223,7 @@ export default function LibraryView({
           </h3>
           <button
             className={project === "all" ? "active" : ""}
-            onClick={() => setProject("all")}
+            onClick={() => patch({ project: "all" })}
           >
             <span>所有项目</span>
             <small>{state.documents.length}</small>
@@ -215,7 +233,7 @@ export default function LibraryView({
               <button
                 title={item.description || item.name}
                 className={project === item.id ? "active" : ""}
-                onClick={() => setProject(item.id)}
+                onClick={() => patch({ project: item.id })}
               >
                 <Folder size={14} />
                 <span>{item.name}</span>
@@ -233,7 +251,7 @@ export default function LibraryView({
                   if (!confirm("移除这个空项目？有文档的项目会保留。")) return;
                   try {
                     await api("/v1/projects/" + item.id, "DELETE");
-                    setProject("all");
+                    patch({ project: "all" });
                     await reload();
                   } catch (cause) {
                     notify(errorText(cause));
@@ -288,7 +306,7 @@ export default function LibraryView({
                 <button
                   className="active-filter-chip"
                   aria-label="清除本月更新筛选"
-                  onClick={() => setMonthOnly(false)}
+                  onClick={() => patch({ month: false })}
                 >
                   本月更新
                   <X size={12} />
@@ -300,7 +318,7 @@ export default function LibraryView({
               <span className="sr-only">内容排序</span>
               <select
                 value={sort}
-                onChange={(event) => setSort(event.target.value)}
+                onChange={(event) => patch({ sort: event.target.value })}
               >
                 <option value="updated">最近编辑</option>
                 <option value="created">最近创建</option>
