@@ -3,10 +3,12 @@ import { Download, Database, Server, Palette, ShieldCheck } from "lucide-react";
 import type { ViewProps } from "../types";
 import { Header, Button } from "../components/Shared";
 import { api, errorText, download } from "../api";
+import Publish from "./Publish";
 export default function Settings({
   state,
   reload,
   notify,
+  open,
   setDirty,
 }: ViewProps & { setDirty: (value: boolean) => void }) {
   const [site, setSiteState] = useState(state.site);
@@ -16,11 +18,7 @@ export default function Settings({
   };
   return (
     <>
-      <Header
-        eyebrow="MAKE THIS SPACE YOURS"
-        title="设置"
-        description="管理品牌、数据与备份，清楚了解每一项能力的运行位置。"
-      />
+      <Header title="设置" />
       <div className="settings-grid">
         <section className="panel">
           <h2>
@@ -136,12 +134,11 @@ export default function Settings({
           <dl className="capability-list">
             {[
               ["数据存储", "SQLite · 本地持久化"],
-              ["文章写作", "组件画布、拖拽、Markdown、公式与快照"],
+              ["文章写作", "随笔、技术博客、学术论文（LaTeX 源码 + 实时预览）"],
               ["论文阅读", "PDF 目录、页码笔记、书签与分层笔记"],
-              ["图解", "Mermaid 编辑 · draw.io 源文件管理"],
-              ["AI", "提示模板与手动结果归档"],
-              ["LaTeX 编译", "规划中 · 尚未接入"],
-              ["多平台发布", "保留现有辅助交付流程"],
+              ["图解", "Mermaid 编辑 · 已并入文章编辑器"],
+              ["LaTeX", "源码编辑与排版预览 · 真实编译尚未接入"],
+              ["多平台发布", "仓库同步、账号与交付流程"],
             ].map(([k, v]) => (
               <div key={k}>
                 <dt>{k}</dt>
@@ -168,6 +165,15 @@ export default function Settings({
             LOCAL FIRST / CONTENT IS YOURS
           </span>
         </section>
+      </div>
+      <div className="settings-publish">
+        <Publish
+          state={state}
+          reload={reload}
+          notify={notify}
+          open={open}
+          embedded
+        />
       </div>
     </>
   );

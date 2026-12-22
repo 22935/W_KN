@@ -22,6 +22,7 @@ import {
   Button,
 } from "../components/Shared";
 import { api, errorText } from "../api";
+import { DeliveryBadge, StatusAxes } from "../components/DocumentStatus";
 import { relativeDate } from "../lib/workspace.mjs";
 import { getReaderState } from "../lib/paper-reader.mjs";
 
@@ -110,7 +111,7 @@ export default function LibraryView({
   const selectedProject = state.projects.find((item) => item.id === project);
   const title =
     kind === "paper"
-      ? "论文阅读"
+      ? "阅读区"
       : kind === "diagram"
         ? "图解"
         : selectedProject?.name || "内容库";
@@ -126,24 +127,7 @@ export default function LibraryView({
 
   return (
     <>
-      <Header
-        eyebrow={
-          kind === "paper"
-            ? "READ, QUESTION, UNDERSTAND"
-            : kind === "diagram"
-              ? "THINK IN DIAGRAMS"
-              : "YOUR KNOWLEDGE, CONNECTED"
-        }
-        title={title}
-        description={
-          kind === "paper"
-            ? "收藏原文、梳理脉络，让每一次阅读留下自己的理解。"
-            : kind === "diagram"
-              ? "用结构连接想法，让抽象的知识清晰可见。"
-              : selectedProject?.description ||
-                "文章、笔记、阅读资料与图解，让相关的思考在这里相遇。"
-        }
-      >
+      <Header title={title} description={selectedProject?.description}>
         <NewButton onClick={() => onNew(kind)}>
           {kind === "paper"
             ? "记录论文"
@@ -219,7 +203,7 @@ export default function LibraryView({
         <aside className="project-rail">
           <h3>
             <Folder size={15} />
-            项目合集<span>{state.projects.length}</span>
+            项目<span>{state.projects.length}</span>
           </h3>
           <button
             className={project === "all" ? "active" : ""}
@@ -291,11 +275,6 @@ export default function LibraryView({
               创建项目
             </Button>
           </form>
-          <p className="caption">
-            按课题、课程或兴趣
-            <br />
-            为思考建立一条清晰的线索。
-          </p>
         </aside>
         <section className="library-results" aria-label="内容列表">
           <div className="library-results-heading">
@@ -339,7 +318,6 @@ export default function LibraryView({
                     >
                       <div className={"card-art " + doc.kind}>
                         <Icon size={36} strokeWidth={1.1} />
-                        <span>{doc.kind.toUpperCase()}</span>
                         {doc.kind === "diagram" && (
                           <div className="diagram-lines" />
                         )}
@@ -349,20 +327,10 @@ export default function LibraryView({
                           <span className={"kind-badge kind-" + doc.kind}>
                             {kindLabels[doc.kind]}
                           </span>
-                          <span>
-                            {doc.status === "archived"
-                              ? "已归档"
-                              : doc.status === "ready"
-                                ? "就绪"
-                                : "草稿"}
-                          </span>
+                          <DeliveryBadge doc={doc} />
                         </div>
                         <h3>{doc.title}</h3>
-                        <p>
-                          {doc.description ||
-                            doc.tags.join(" · ") ||
-                            "一份值得继续的思考。"}
-                        </p>
+                        <p>{doc.description || doc.tags.join(" · ")}</p>
                         <div className="card-footer">
                           <span>
                             {relativeDate(doc.updatedAt)} · v{doc.version}
@@ -380,6 +348,7 @@ export default function LibraryView({
                   <span>内容</span>
                   <span>类型</span>
                   <span>状态</span>
+                  <span>交付</span>
                   <span>最近编辑</span>
                   <span />
                 </div>
@@ -416,18 +385,10 @@ export default function LibraryView({
                         {kindLabels[doc.kind]}
                       </span>
                       <span className="library-status">
-                        <span
-                          className={
-                            "status-dot " +
-                            (doc.status === "draft" ? "unsaved" : "")
-                          }
-                        />
-                        {doc.status === "archived"
-                          ? "已归档"
-                          : doc.status === "ready"
-                            ? "就绪"
-                            : "草稿"}
-                        {doc.metadata.publicId && <small>已公开导出</small>}
+                        <StatusAxes doc={doc} compact axes={["lifecycle"]} />
+                      </span>
+                      <span className="library-delivery">
+                        <DeliveryBadge doc={doc} />
                       </span>
                       <time dateTime={doc.updatedAt}>
                         {relativeDate(doc.updatedAt)}
@@ -464,7 +425,7 @@ export default function LibraryView({
           )}
           <p className="list-count">
             <span className="status-dot" />
-            {docs.length} 份内容 · 保存在本地工作台
+            {docs.length} 份内容
           </p>
         </section>
       </div>

@@ -131,7 +131,7 @@ test(
           .click();
       await page
         .locator(".sidebar")
-        .getByRole("button", { name: /论文阅读/ })
+        .getByRole("button", { name: /阅读区/ })
         .click();
     };
     const ready = async () => {

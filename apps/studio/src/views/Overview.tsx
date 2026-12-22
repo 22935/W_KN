@@ -19,6 +19,7 @@ import type { ContentDocument, ViewProps } from "../types";
 import { kindLabels } from "../types";
 import { Button, Empty, Modal } from "../components/Shared";
 import { ContourLines } from "../components/WorkspaceArtwork";
+import { StatusAxes } from "../components/DocumentStatus";
 import {
   getDashboardData,
   getRecentItems,
@@ -107,19 +108,12 @@ export default function Overview({
           <p className="dashboard-date">
             <span />
             {date}
-            <span className="date-divider">/</span>你的私人研究空间
           </p>
           <h1>
             你好，研究者<span className="greeting-comma">。</span>
           </h1>
-          <p className="dashboard-subtitle">在砚山，继续你的思考与创作</p>
           <span className="intro-rule" />
         </div>
-        <p className="intro-aside">
-          思有所归
-          <br />
-          <span>写有所成</span>
-        </p>
       </section>
 
       <section
@@ -128,7 +122,6 @@ export default function Overview({
       >
         <div className="dashboard-section-heading">
           <h2 id="continue-title">继续任务</h2>
-          <span className="section-annotation">PICK UP WHERE YOU LEFT OFF</span>
         </div>
         <ContourLines className="continue-contours" />
         {continuing ? (
@@ -430,7 +423,6 @@ export default function Overview({
         >
           <div className="dashboard-section-heading">
             <h2 id="metrics-title">工作概览</h2>
-            <span className="section-annotation">GROW AT YOUR OWN PACE</span>
           </div>
           <div className="dashboard-metrics">
             {metrics.map(({ label, value, note, icon: Icon, run }) => (
@@ -497,6 +489,9 @@ export default function Overview({
           <p className="detail-description">
             {details.description || "暂未填写摘要"}
           </p>
+          <div className="detail-status-axes">
+            <StatusAxes doc={details} />
+          </div>
           <dl className="document-detail-grid">
             <div>
               <dt>所属项目</dt>
@@ -506,7 +501,7 @@ export default function Overview({
               </dd>
             </div>
             <div>
-              <dt>内容状态</dt>
+              <dt>生命周期</dt>
               <dd>
                 {details.status === "archived"
                   ? "已归档"
@@ -524,11 +519,11 @@ export default function Overview({
               <dd>{relativeDate(details.updatedAt)}</dd>
             </div>
             <div>
-              <dt>公开情况</dt>
+              <dt>交付说明</dt>
               <dd>
                 {details.metadata.publicId
-                  ? "已写入公开目录，线上状态请核对"
-                  : "本地私有内容"}
+                  ? "已写入公开目录；推送与线上状态请在发布中心核对"
+                  : "本地私有内容，尚未交付"}
               </dd>
             </div>
             <div>

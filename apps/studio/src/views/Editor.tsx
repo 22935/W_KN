@@ -11,9 +11,13 @@ import {
   BookOpen,
   PanelsTopLeft,
   FileCode2,
+  Network,
+  Feather,
 } from "lucide-react";
 import type { ContentDocument, ViewProps, Asset } from "../types";
+import AiAssistPanel from "../components/AiAssistPanel";
 import { kindLabels } from "../types";
+import { saveAxis } from "../lib/status.mjs";
 import { Button, Modal } from "../components/Shared";
 import MarkdownPreview from "../components/MarkdownPreview";
 import {
@@ -26,6 +30,7 @@ import {
 } from "../api";
 const MermaidPreview = lazy(() => import("../components/MermaidPreview"));
 const BlockCanvas = lazy(() => import("../components/BlockCanvas"));
+const LatexPreview = lazy(() => import("../components/LatexPreview"));
 type Draft = Omit<
   ContentDocument,
   "id" | "createdAt" | "updatedAt" | "version" | "schemaVersion"
@@ -36,14 +41,46 @@ type Draft = Omit<
       "id" | "createdAt" | "updatedAt" | "version" | "schemaVersion"
     >
   >;
-const blank = (kind: ContentDocument["kind"]): Draft => ({
+const LATEX_TEMPLATE = `\\documentclass{article}
+\\usepackage{amsmath}
+\\usepackage{ctex}
+
+\\title{论文标题}
+\\author{作者}
+\\date{\\today}
+
+\\begin{document}
+\\maketitle
+
+\\begin{abstract}
+在这里写摘要。
+\\end{abstract}
+
+\\section{引言}
+研究问题是什么？为什么重要？
+
+\\section{方法}
+方法如何组织？
+
+\\section{结果}
+证据与讨论。
+
+\\end{document}
+`;
+
+const blank = (
+  kind: ContentDocument["kind"],
+  format: ContentDocument["format"] = kind === "diagram" ? "mermaid" : "markdown",
+): Draft => ({
   title: "",
   body:
-    kind === "diagram"
-      ? "flowchart LR\n  A[提出问题] --> B[建立模型]\n  B --> C[实验验证]\n  C --> D[形成理解]"
-      : "",
+    format === "latex"
+      ? LATEX_TEMPLATE
+      : kind === "diagram"
+        ? "flowchart LR\n  A[提出问题] --> B[建立模型]\n  B --> C[实验验证]\n  C --> D[形成理解]"
+        : "",
   kind,
-  format: kind === "diagram" ? "mermaid" : "markdown",
+  format,
   description: "",
   tags: [],
   status: "draft",
@@ -61,6 +98,7 @@ export default function Editor({
   initial,
   initialBody = "",
   kind = "article",
+  format,
   setDirty,
   onBack,
   backLabel = "返回内容库",
@@ -68,6 +106,7 @@ export default function Editor({
   initial: ContentDocument | null;
   initialBody?: string;
   kind?: ContentDocument["kind"];
+  format?: ContentDocument["format"];
   setDirty: (dirty: boolean) => void;
   onBack: () => void;
   backLabel?: string;
@@ -75,17 +114,19 @@ export default function Editor({
   const [doc, setDoc] = useState<Draft>(
     () =>
       initial || {
-        ...blank(kind),
+        ...blank(kind, format),
         ...(initialBody ? { body: initialBody } : {}),
       },
   );
   const [dirty, setLocalDirty] = useState(!initial?.id);
+  const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState("overview");
   const [preview, setPreview] = useState(true);
   const [canvasMode, setCanvasMode] = useState(false);
   const [revisions, setRevisions] = useState<ContentDocument[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [properties, setProperties] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const [conflict, setConflict] = useState<ContentDocument | null>(null);
   const [tagsText, setTagsText] = useState(doc.tags.join(", "));
   useEffect(() => {
@@ -98,6 +139,7 @@ export default function Editor({
   const meta = (key: string, value: string) =>
     update({ metadata: { ...doc.metadata, [key]: value } });
   async function save() {
+    setSaving(true);
     try {
       const saved = await api<ContentDocument>(
         doc.id ? `/v1/documents/${doc.id}` : "/v1/documents",
@@ -120,11 +162,21 @@ export default function Editor({
       }
       notify(errorText(e));
       return null;
+    } finally {
+      setSaving(false);
     }
   }
+  const saveState = saveAxis({
+    dirty,
+    conflict: Boolean(conflict),
+    saving,
+  });
   const attached = state.assets.filter((a) => doc.assetIds.includes(a.id));
   const pdf = attached.find((a) => a.mime === "application/pdf");
-  const hasCanvas = doc.kind === "article" || doc.kind === "note";
+  // LaTeX 稿件只走源码 + 排版预览，不提供 Markdown 组件画布。
+  const hasCanvas =
+    doc.format !== "latex" && (doc.kind === "article" || doc.kind === "note");
+  const isLatex = doc.format === "latex";
   const attach = async (file: File) => {
     try {
       const asset = await upload(file);
@@ -152,8 +204,11 @@ export default function Editor({
           {backLabel}
         </button>
         <div className="editor-save-state">
-          <span className={`status-dot ${dirty ? "unsaved" : ""}`} />
-          {dirty ? "有未保存修改" : `已保存 · v${doc.version || 1}`}
+          <span
+            className={`status-dot ${saveState.tone === "danger" ? "unsaved" : ""}`}
+          />
+          {saveState.label}
+          {!dirty && !conflict && !saving && ` · v${doc.version || 1}`}
         </div>
         <div className="actions">
           <Button
@@ -161,7 +216,13 @@ export default function Editor({
             onClick={() => {
               downloadBlob(
                 new Blob([doc.body], { type: "text/plain;charset=utf-8" }),
-                `${doc.title || "未命名"}.${doc.kind === "diagram" ? "mmd" : "md"}`,
+                `${doc.title || "未命名"}.${
+                  doc.format === "latex"
+                    ? "tex"
+                    : doc.kind === "diagram"
+                      ? "mmd"
+                      : "md"
+                }`,
               );
             }}
           >
@@ -179,9 +240,6 @@ export default function Editor({
         </div>
       </div>
       <div className="editor-title">
-        <p className="eyebrow">
-          {kindLabels[doc.kind]} / A THOUGHT TAKING SHAPE
-        </p>
         <label className="sr-only" htmlFor="document-title">
           文档标题
         </label>
@@ -197,14 +255,6 @@ export default function Editor({
         <label className="sr-only" htmlFor="document-description">
           内容摘要
         </label>
-        <textarea
-          id="document-description"
-          rows={2}
-          value={doc.description}
-          onChange={(e) => update({ description: e.target.value })}
-          placeholder="一两句话，留住此刻的核心想法……"
-          maxLength={500}
-        />
       </div>
       <div className="editor-tools">
         <div className="tool-group">
@@ -226,6 +276,58 @@ export default function Editor({
               }}
             />
           </label>
+          {!isLatex && (
+            <button
+              onClick={() => {
+                // 绘图能力并入编辑器：向正文插入一段 Mermaid 图解源码。
+                const snippet =
+                  "\n\n```mermaid\nflowchart LR\n  A[提出问题] --> B[建立模型]\n  B --> C[实验验证]\n  C --> D[形成理解]\n```\n\n";
+                update({ body: doc.body + snippet });
+                notify("已插入图解，可在预览中查看");
+              }}
+            >
+              <Network size={15} />
+              插入图解
+            </button>
+          )}
+          <button
+            onClick={() => setAiOpen(!aiOpen)}
+            aria-expanded={aiOpen}
+          >
+            <Feather size={15} />
+            写作辅助
+          </button>
+          {state.templates.some((t) => t.kind !== "prompt") && (
+            <label className="template-tool">
+              <FileCode2 size={15} />
+              <span className="sr-only">插入模板</span>
+              <select
+                value=""
+                aria-label="插入模板"
+                onChange={(e) => {
+                  const template = state.templates.find(
+                    (t) => t.id === e.target.value,
+                  );
+                  if (!template) return;
+                  update({
+                    body: doc.body
+                      ? `${doc.body}\n\n${template.body}`
+                      : template.body,
+                  });
+                  notify(`已插入模板：${template.title}`);
+                }}
+              >
+                <option value="">选择模板…</option>
+                {state.templates
+                  .filter((t) => t.kind !== "prompt")
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
           <button
             disabled={!doc.id}
             onClick={async () => {
@@ -249,6 +351,17 @@ export default function Editor({
           {preview ? "收起预览" : "展开预览"}
         </button>
       </div>
+      {aiOpen && (
+        <AiAssistPanel
+          documentId={doc.id ?? null}
+          documentTitle={doc.title}
+          documentBody={doc.body}
+          templates={state.templates}
+          notify={notify}
+          reload={reload}
+          onClose={() => setAiOpen(false)}
+        />
+      )}
       {properties && (
         <section className="properties-grid">
           <label>
@@ -259,7 +372,13 @@ export default function Editor({
                 const next = e.target.value as ContentDocument["kind"];
                 update({
                   kind: next,
-                  format: next === "diagram" ? "mermaid" : "markdown",
+                  // 保持用户已选的正文格式；仅在非 LaTeX 时按类型联动。
+                  format:
+                    doc.format === "latex"
+                      ? "latex"
+                      : next === "diagram"
+                        ? "mermaid"
+                        : "markdown",
                 });
               }}
             >
@@ -412,7 +531,7 @@ export default function Editor({
           ))}
         </div>
       )}
-      {doc.kind === "paper" && (
+      {doc.kind === "paper" && !isLatex && (
         <div className="paper-layer-bar">
           <BookOpen size={18} />
           <span>分层阅读</span>
@@ -461,44 +580,56 @@ export default function Editor({
           <section className="source-pane">
             <div className="pane-label">
               <span>
-                {doc.kind === "diagram"
-                  ? "MERMAID SOURCE"
-                  : doc.kind === "paper" && tab !== "body"
-                    ? "READING NOTES · " + tab.toUpperCase()
-                    : "MARKDOWN"}
+                {isLatex
+                  ? "LATEX SOURCE"
+                  : doc.kind === "diagram"
+                    ? "MERMAID SOURCE"
+                    : doc.kind === "paper" && tab !== "body"
+                      ? "READING NOTES · " + tab.toUpperCase()
+                      : "MARKDOWN"}
               </span>
               <span>
                 {
-                  (doc.kind === "paper" && tab !== "body"
-                    ? String(
-                        doc.metadata[tab as keyof typeof doc.metadata] || "",
-                      )
-                    : doc.body
+                  (isLatex
+                    ? doc.body
+                    : doc.kind === "paper" && tab !== "body"
+                      ? String(
+                          doc.metadata[tab as keyof typeof doc.metadata] || "",
+                        )
+                      : doc.body
                   ).length
                 }{" "}
                 字符
               </span>
             </div>
             <label className="sr-only" htmlFor="body-editor">
-              {doc.kind === "paper" ? "论文分层笔记" : "正文源码"}
+              {isLatex
+                ? "LaTeX 源码"
+                : doc.kind === "paper"
+                  ? "论文分层笔记"
+                  : "正文源码"}
             </label>
             <textarea
               id="body-editor"
               spellCheck={false}
               value={
-                doc.kind === "paper" && tab !== "body"
-                  ? String(doc.metadata[tab as keyof typeof doc.metadata] || "")
-                  : doc.body
+                isLatex
+                  ? doc.body
+                  : doc.kind === "paper" && tab !== "body"
+                    ? String(doc.metadata[tab as keyof typeof doc.metadata] || "")
+                    : doc.body
               }
               onChange={(e) =>
-                doc.kind === "paper" && tab !== "body"
+                !isLatex && doc.kind === "paper" && tab !== "body"
                   ? meta(tab, e.target.value)
                   : update({ body: e.target.value })
               }
               placeholder={
-                doc.kind === "paper"
-                  ? "研究问题是什么？方法如何组织？证据与局限在哪里？\n\n在这一层记录你的理解。"
-                  : "## 从这里开始\n\n写下你的第一句话。\n\n支持代码、表格和 $LaTeX$ 公式。"
+                isLatex
+                  ? "\\section{引言}\n\n在这里写 LaTeX 源码，右侧实时预览排版。"
+                  : doc.kind === "paper"
+                    ? "研究问题是什么？方法如何组织？证据与局限在哪里？\n\n在这一层记录你的理解。"
+                    : "## 从这里开始\n\n写下你的第一句话。\n\n支持代码、表格和 $LaTeX$ 公式。"
               }
             />
           </section>
@@ -507,13 +638,25 @@ export default function Editor({
           <section className="preview-pane">
             <div className="pane-label">
               <span>
-                {doc.kind === "paper" && pdf
-                  ? "PAPER READER"
-                  : "READING PREVIEW"}
+                {isLatex
+                  ? "LATEX PREVIEW"
+                  : doc.kind === "paper" && pdf
+                    ? "PAPER READER"
+                    : "READING PREVIEW"}
               </span>
-              <span>{doc.kind === "diagram" ? "图形表达" : "纸上预览"}</span>
+              <span>
+                {isLatex
+                  ? "排版预览"
+                  : doc.kind === "diagram"
+                    ? "图形表达"
+                    : "纸上预览"}
+              </span>
             </div>
-            {doc.kind === "diagram" ? (
+            {isLatex ? (
+              <Suspense fallback={<p className="muted">正在排版预览…</p>}>
+                <LatexPreview source={doc.body} />
+              </Suspense>
+            ) : doc.kind === "diagram" ? (
               <Suspense fallback={<p className="muted">正在载入图解…</p>}>
                 <MermaidPreview body={doc.body} />
               </Suspense>
@@ -542,7 +685,7 @@ export default function Editor({
             ) : (
               <MarkdownPreview
                 body={
-                  doc.kind === "paper" && tab !== "body"
+                  !isLatex && doc.kind === "paper" && tab !== "body"
                     ? String(
                         doc.metadata[tab as keyof typeof doc.metadata] || "",
                       )

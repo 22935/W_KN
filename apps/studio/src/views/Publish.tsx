@@ -10,7 +10,14 @@ import { useDelivery } from "../publish/useDelivery";
 import "../publish/publish.css";
 
 // One publishing surface: repository sync, migration, accounts and delivery all live here.
-export default function Publish({ state, notify, reload, open }: ViewProps) {
+// embedded=true 时作为设置页内的区块渲染，不自带页面标题。
+export default function Publish({
+  state,
+  notify,
+  reload,
+  open,
+  embedded = false,
+}: ViewProps & { embedded?: boolean }) {
   const delivery = useDelivery(notify);
   const [result, setResult] = useState("");
   const docs = state.documents.filter((doc) => doc.metadata.publicId);
@@ -38,15 +45,20 @@ export default function Publish({ state, notify, reload, open }: ViewProps) {
 
   return (
     <>
-      <Header
-        eyebrow="LET YOUR IDEAS TRAVEL"
-        title="发布中心"
-        description="公开版本、仓库同步与多平台交付，在这里分别核对。"
-      >
-        <External href="https://github.com/22935/W_KN/actions">
-          查看站点部署
-        </External>
-      </Header>
+      {embedded ? (
+        <div className="section-heading">
+          <h2>发布与同步</h2>
+          <External href="https://github.com/22935/W_KN/actions">
+            查看站点部署
+          </External>
+        </div>
+      ) : (
+        <Header title="发布中心">
+          <External href="https://github.com/22935/W_KN/actions">
+            查看站点部署
+          </External>
+        </Header>
+      )}
       <div className="publish-grid">
         <section className="panel git-panel">
           <div className="section-heading">

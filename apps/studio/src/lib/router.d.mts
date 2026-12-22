@@ -2,12 +2,9 @@ export interface Route {
   view:
     | "overview"
     | "library"
+    | "write"
     | "papers"
-    | "diagrams"
-    | "resources"
-    | "publish"
     | "planner"
-    | "ai"
     | "settings"
     | "editor"
     | "reader"
@@ -15,6 +12,7 @@ export interface Route {
   documentId: string | null;
   projectId: string | null;
   kind: string | null;
+  format: string | null;
   month: boolean;
   scope: string | null;
   sort: string | null;
@@ -24,4 +22,7 @@ export interface Route {
 }
 export function parseRoute(hash?: string): Route;
 export function serializeRoute(route: Route): string;
-export function resolveDocumentView(kind: string): "reader" | "editor";
+export function resolveDocumentView(
+  kind: string,
+  format?: string | null,
+): "reader" | "editor";

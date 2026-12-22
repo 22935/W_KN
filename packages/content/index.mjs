@@ -26,7 +26,7 @@ export const documentSchema = z.object({
   title: z.string().trim().min(1, "请填写标题").max(200),
   kind: z.enum(kinds).default("article"),
   body: text.default(""),
-  format: z.enum(["markdown", "mermaid"]).default("markdown"),
+  format: z.enum(["markdown", "mermaid", "latex"]).default("markdown"),
   description: z.string().max(500).default(""),
   tags: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
   status: z.enum(["draft", "ready", "archived"]).default("draft"),

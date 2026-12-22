@@ -7,7 +7,6 @@ import {
   ChevronRight,
   FilePenLine,
   FileText,
-  Network,
   Search,
   Settings,
   X,
@@ -15,25 +14,29 @@ import {
 import { Modal } from "./Shared";
 import { kindLabels, type ContentDocument, type State } from "../types";
 
+// 三类文章：复用现有 kind，用 format 区分正文格式。
+// 随笔 = note，技术博客 = article，学术论文 = paper + latex。
 const newKinds = [
   {
+    kind: "note",
+    format: "markdown",
+    title: "随笔",
+    text: "随手记录想法，慢慢整理成篇",
+    icon: FileText,
+  },
+  {
     kind: "article",
-    title: "文章",
-    text: "让一个想法成为完整表达",
+    format: "markdown",
+    title: "技术博客",
+    text: "把一个技术问题讲清楚",
     icon: FilePenLine,
   },
-  { kind: "note", title: "笔记", text: "随手记录，慢慢整理", icon: FileText },
   {
     kind: "paper",
-    title: "阅读论文",
-    text: "收藏原文，留下分层阅读笔记",
+    format: "latex",
+    title: "学术论文",
+    text: "LaTeX 源码写作，实时预览排版",
     icon: BookOpen,
-  },
-  {
-    kind: "diagram",
-    title: "图解",
-    text: "用 Mermaid 梳理模型与结构",
-    icon: Network,
   },
 ] as const;
 
@@ -41,24 +44,23 @@ export function NewContentDialog({
   onNew,
   onClose,
 }: {
-  onNew: (kind: string) => void;
+  onNew: (kind: string, body?: string, format?: string) => void;
   onClose: () => void;
 }) {
   return (
     <Modal label="新建内容" onClose={onClose} className="create-modal">
       <div className="dialog-heading">
         <div>
-          <p className="eyebrow">A NEW BEGINNING</p>
-          <h2>从一个想法开始</h2>
-          <p>选择内容类型，进入你的创作空间。</p>
+          <h2>新建内容</h2>
+          <p>选择文章类型，进入写作。</p>
         </div>
         <button className="icon-button" aria-label="关闭新建" onClick={onClose}>
           <X size={20} />
         </button>
       </div>
       <div className="create-options">
-        {newKinds.map(({ kind, title, text, icon: Icon }) => (
-          <button key={kind} onClick={() => onNew(kind)}>
+        {newKinds.map(({ kind, format, title, text, icon: Icon }) => (
+          <button key={kind} onClick={() => onNew(kind, undefined, format)}>
             <span className={`create-icon kind-${kind}`}>
               <Icon size={23} strokeWidth={1.5} />
             </span>
@@ -74,9 +76,6 @@ export function NewContentDialog({
         <span className="status-dot" />
         <p>内容默认保存在本地，公开发布需要单独确认。</p>
       </div>
-      <p className="capability-note">
-        论文稿件与 LaTeX 项目尚在规划中；“阅读论文”用于整理已有资料。
-      </p>
     </Modal>
   );
 }
@@ -91,19 +90,26 @@ export function SearchCommandDialog({
   state: State;
   open: (doc: ContentDocument) => void;
   navigate: (view: string) => void;
-  onNew: (kind: string) => void;
+  onNew: (kind: string, body?: string, format?: string) => void;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const commands = [
-    ...newKinds.map(({ kind, title, icon }) => ({
+    ...newKinds.map(({ kind, format, title, icon }) => ({
       id: `new-${kind}`,
       title: `新建${title}`,
       description: "创建内容",
       icon,
-      run: () => onNew(kind),
+      run: () => onNew(kind, undefined, format),
     })),
+    {
+      id: "write",
+      title: "打开编辑区",
+      description: "新建文章或继续写作",
+      icon: FilePenLine,
+      run: () => navigate("write"),
+    },
     {
       id: "library",
       title: "打开内容库",
@@ -113,7 +119,7 @@ export function SearchCommandDialog({
     },
     {
       id: "planner",
-      title: "打开任务与安排",
+      title: "打开日程表",
       description: "查看待办、日期与一周计划",
       icon: CalendarCheck2,
       run: () => navigate("planner"),

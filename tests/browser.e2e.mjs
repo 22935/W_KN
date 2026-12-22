@@ -227,7 +227,10 @@ test(
       await page.waitForFunction(
         () => !!document.querySelector("#workspace-main"),
       );
-      assert.ok((await page.locator("nav").innerText()).includes("发布中心"));
+      const navText = await page.locator("nav").innerText();
+      for (const label of ["首页", "内容库", "编辑区", "阅读区", "日程表", "设置"]) {
+        assert.ok(navText.includes(label), `导航应包含 ${label}`);
+      }
       const removed = await page.evaluate(async () => {
         const token = sessionStorage.getItem("wkn-session");
         const [old, legacy] = await Promise.all([
@@ -245,7 +248,7 @@ test(
       });
     });
     await t.test("发布中心：内容迁移导入与重复来源保留已有草稿", async () => {
-      await page.locator("nav button", { hasText: "发布中心" }).click();
+      await page.locator("nav button", { hasText: "设置" }).click();
       await page
         .locator('input[placeholder*="CSDN 来源链接"]')
         .fill("https://blog.csdn.net/test/article/details/123456");
@@ -373,11 +376,11 @@ test(
       );
       await page.setViewportSize({ width: 1440, height: 1000 });
       for (const label of [
-        "工作台",
+        "首页",
         "内容库",
-        "论文阅读",
-        "任务与安排",
-        "发布中心",
+        "编辑区",
+        "阅读区",
+        "日程表",
         "设置",
       ]) {
         await page.locator("nav button", { hasText: label }).click();

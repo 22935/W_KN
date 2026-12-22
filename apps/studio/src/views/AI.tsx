@@ -58,11 +58,7 @@ export default function AI({
   }
   return (
     <>
-      <Header
-        eyebrow="A COMPANION FOR YOUR WORDS"
-        title="AI 辅助"
-        description="整理提示、准备上下文、归档润色与翻译结果，让工具服务于表达。"
-      >
+      <Header title="AI 辅助">
         <span className="capability-label">手动辅助 · 尚未连接模型</span>
       </Header>
       <div className="info-banner">

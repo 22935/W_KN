@@ -63,7 +63,7 @@ export interface ContentDocument {
   title: string;
   kind: DocumentKind;
   body: string;
-  format: "markdown" | "mermaid";
+  format: "markdown" | "mermaid" | "latex";
   description: string;
   tags: string[];
   status: "draft" | "ready" | "archived";

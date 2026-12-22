@@ -1,22 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, LoaderCircle, Plus, Search } from "lucide-react";
 export function Header({
-  eyebrow,
   title,
   description,
   children,
 }: {
-  eyebrow: string;
   title: string;
-  description: string;
+  description?: string;
   children?: ReactNode;
 }) {
   return (
     <div className="page-heading">
       <div>
-        <p className="eyebrow">{eyebrow}</p>
         <h1>{title}</h1>
-        <p className="subtitle">{description}</p>
+        {description && <p className="subtitle">{description}</p>}
       </div>
       <div className="actions">{children}</div>
     </div>

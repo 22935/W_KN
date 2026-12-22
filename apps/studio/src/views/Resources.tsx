@@ -34,11 +34,7 @@ export default function Resources({
   );
   return (
     <>
-      <Header
-        eyebrow="A LIBRARY OF POSSIBILITIES"
-        title="资源与模板"
-        description="图片、论文原文、图解源文件与写作模板，都有自己的位置。"
-      >
+      <Header title="资源与模板">
         <label
           className={`button ${busy ? "disabled" : ""}`}
           role="button"

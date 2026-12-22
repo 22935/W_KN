@@ -103,18 +103,18 @@ test(
         "true",
         "刷新后网格视图偏好应恢复",
       );
-      assert.match(locationHash(page), /view=grid/);
+      assert.match(await locationHash(page), /view=grid/);
     });
 
     await t.test("后退返回上一视图，前进恢复内容库", async () => {
-      await nav("论文阅读");
+      await nav("阅读区");
       await page.waitForFunction(() => location.hash.includes("#/papers"));
       await page.goBack();
       await page.waitForFunction(() => location.hash.includes("view=grid"));
       await page.getByRole("heading", { name: "内容库" }).waitFor();
       await page.goForward();
       await page.waitForFunction(() => location.hash.includes("#/papers"));
-      await page.getByRole("heading", { name: "论文阅读" }).waitFor();
+      await page.getByRole("heading", { name: "阅读区" }).waitFor();
     });
 
     await t.test("文档直达链接在会话内打开编辑器", async () => {
@@ -133,9 +133,11 @@ test(
       const target = docs[0];
       const base = url.split("#")[0];
       await page.goto(`${base}#/documents/${target.id}?from=library`);
-      await page.getByRole("textbox", { name: /标题/ }).first().waitFor();
-      assert.ok(
-        (await page.locator("body").innerText()).includes(target.title),
+      const titleInput = page.locator("#document-title");
+      await titleInput.waitFor();
+      assert.equal(
+        await titleInput.inputValue(),
+        target.title,
         "直达链接应打开对应文档",
       );
     });

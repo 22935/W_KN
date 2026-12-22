@@ -10,23 +10,19 @@ import {
   ArrowUpRight,
   BookOpen,
   CalendarCheck2,
-  Box,
+  FilePenLine,
   Home,
   Library,
   Menu,
   Moon,
-  Network,
   Plus,
   RefreshCw,
   Search,
-  Send,
   Settings,
-  Sparkles,
   Sun,
   X,
 } from "lucide-react";
 import type { ContentDocument, State } from "./types";
-import { kindLabels } from "./types";
 import { api, ApiError, errorText } from "./api";
 import {
   parseRoute,
@@ -37,9 +33,7 @@ import {
 import Overview from "./views/Overview";
 import LibraryView from "./views/Library";
 import Editor from "./views/Editor";
-import Resources from "./views/Resources";
-import AI from "./views/AI";
-import Publish from "./views/Publish";
+import WriteView from "./views/Write";
 import SettingsView from "./views/Settings";
 import TaskPlanner from "./views/TaskPlanner";
 import { Button } from "./components/Shared";
@@ -54,17 +48,18 @@ import {
   SearchCommandDialog,
 } from "./components/WorkspaceControls";
 
+// 六项主导航：首页 / 内容库 / 编辑区 / 阅读区 / 日程表 / 设置。
+// 发布、资源与 AI 能力不再占一级导航，分别并入设置与编辑器。
 const navigation = [
-  ["overview", "工作台", Home],
+  ["overview", "首页", Home],
   ["library", "内容库", Library],
-  ["papers", "论文阅读", BookOpen],
-  ["planner", "任务与安排", CalendarCheck2],
-  ["diagrams", "图解", Network],
-  ["resources", "资源与模板", Box],
-  ["publish", "发布中心", Send],
+  ["write", "编辑区", FilePenLine],
+  ["papers", "阅读区", BookOpen],
+  ["planner", "日程表", CalendarCheck2],
   ["settings", "设置", Settings],
 ] as const;
-const MAIN_VIEWS = new Set<string>(navigation.map(([id]) => id));
+const allNavigation = navigation;
+const MAIN_VIEWS = new Set<string>(allNavigation.map(([id]) => id));
 const PaperReader = lazy(() => import("./views/PaperReader"));
 
 interface LibraryFilters {
@@ -90,6 +85,7 @@ const baseRoute = (): Route => ({
   documentId: null,
   projectId: null,
   kind: null,
+  format: null,
   month: false,
   scope: null,
   sort: null,
@@ -117,6 +113,7 @@ export default function App() {
   const [view, setView] = useState("overview");
   const [selection, setSelection] = useState<ContentDocument | null>(null);
   const [kind, setKind] = useState<ContentDocument["kind"]>("article");
+  const [format, setFormat] = useState<ContentDocument["format"]>("markdown");
   const [library, setLibrary] = useState<LibraryFilters>(emptyFilters);
   const [nonce, setNonce] = useState(0);
   const [notice, setNotice] = useState("");
@@ -188,8 +185,20 @@ export default function App() {
       }
       setSelection(doc ?? null);
       setKind(doc?.kind ?? (route.kind as ContentDocument["kind"]) ?? "article");
+      setFormat(
+        doc?.format ??
+          (route.format as ContentDocument["format"]) ??
+          "markdown",
+      );
       setTemplateBody("");
-      setView(doc ? resolveDocumentView(doc.kind) : "editor");
+      setView(
+        doc
+          ? resolveDocumentView(doc.kind, doc.format)
+          : resolveDocumentView(
+              (route.kind as ContentDocument["kind"]) ?? "article",
+              route.format,
+            ),
+      );
       setNonce((value) => value + 1);
       origin.current =
         route.from && MAIN_VIEWS.has(route.from) ? route.from : "library";
@@ -201,7 +210,7 @@ export default function App() {
       month: route.month,
       search: route.search || "",
       sort: route.sort || "updated",
-      layout: route.layout || (route.view === "diagrams" ? "grid" : "list"),
+      layout: route.layout || "list",
       scope: route.scope || "all",
     });
     setKind((route.kind as ContentDocument["kind"]) || "article");
@@ -353,25 +362,31 @@ export default function App() {
     dirty.current = false;
     setSelection(doc);
     setKind(doc.kind);
-    setView(resolveDocumentView(doc.kind));
+    setFormat(doc.format);
+    setView(resolveDocumentView(doc.kind, doc.format));
     setNonce((value) => value + 1);
     setSearchOpen(false);
     setMenu(false);
     writeRoute({
       ...baseRoute(),
-      view: resolveDocumentView(doc.kind),
+      view: resolveDocumentView(doc.kind, doc.format),
       documentId: doc.id,
       from: origin.current,
     });
   };
-  const onNew = (value = "article", body?: string) => {
+  // 新建：kind 决定类型，format 决定正文格式（latex 用于自写学术论文）。
+  const onNew = (value = "article", body?: string, nextFormat?: string) => {
     if (!canLeave()) return;
     if (view !== "editor" && view !== "reader") origin.current = view;
     dirty.current = false;
+    const resolvedFormat =
+      (nextFormat as ContentDocument["format"]) ||
+      (value === "diagram" ? "mermaid" : "markdown");
     setSelection(null);
     setTemplateBody(body || "");
     setKind(value as ContentDocument["kind"]);
-    setView(value === "paper" ? "reader" : "editor");
+    setFormat(resolvedFormat);
+    setView(resolveDocumentView(value, resolvedFormat));
     setNonce((number) => number + 1);
     setSearchOpen(false);
     setCreationOpen(false);
@@ -380,6 +395,7 @@ export default function App() {
       ...baseRoute(),
       view: "editor",
       kind: value,
+      format: resolvedFormat,
       from: origin.current,
     });
   };
@@ -461,16 +477,6 @@ export default function App() {
     );
 
   const common = { state, reload, notify, open };
-  const title =
-    view === "reader"
-      ? "论文阅读"
-      : view === "editor"
-        ? kindLabels[kind]
-        : view === "ai"
-          ? "AI 辅助"
-          : view === "notfound"
-            ? "页面不存在"
-            : navigation.find(([id]) => id === view)?.[1];
 
   return (
     <>
@@ -512,13 +518,15 @@ export default function App() {
               key={id}
               className={
                 view === id ||
-                (id === "library" && view === "editor") ||
+                (id === "write" && view === "editor") ||
                 (id === "papers" && view === "reader")
                   ? "active"
                   : ""
               }
               aria-current={
-                view === id || (id === "papers" && view === "reader")
+                view === id ||
+                (id === "write" && view === "editor") ||
+                (id === "papers" && view === "reader")
                   ? "page"
                   : undefined
               }
@@ -535,16 +543,6 @@ export default function App() {
         </nav>
         <ContourLines className="sidebar-contours" />
         <div className="sidebar-bottom">
-          <button
-            className={
-              view === "ai" ? "sidebar-utility active" : "sidebar-utility"
-            }
-            onClick={() => navigate("ai")}
-          >
-            <Sparkles size={18} strokeWidth={1.5} />
-            <span>AI 辅助</span>
-            <small>手动</small>
-          </button>
           <button
             className="sidebar-utility"
             aria-label="切换深浅主题"
@@ -570,7 +568,7 @@ export default function App() {
             className={"local-status " + (connected ? "" : "is-disconnected")}
           >
             <span className="status-dot" />
-            <span>本地工作区 · {connected ? "已连接" : "连接中断"}</span>
+            <span>{connected ? "已连接" : "连接中断"}</span>
           </div>
         </div>
       </aside>
@@ -578,7 +576,7 @@ export default function App() {
         {(view === "overview" || view === "reader") && (
           <Landscape className="workspace-horizon" architectural />
         )}
-        <header className="topbar">
+        <header className={"topbar" + (view === "write" ? " is-empty" : "")}>
           <button
             className="icon-button mobile-menu"
             aria-label="打开导航"
@@ -587,57 +585,54 @@ export default function App() {
           >
             <Menu size={22} />
           </button>
-          {view !== "overview" && view !== "reader" && (
-            <span className="breadcrumb">
-              <button onClick={() => navigate("overview")}>工作台</button>
-              <span>/</span>
-              {title}
-            </span>
+          {view !== "write" && (
+            <>
+              <button
+                className="search-trigger"
+                onClick={() => setSearchOpen(true)}
+              >
+                <Search size={19} strokeWidth={1.7} />
+                <span>搜索内容或命令</span>
+                <kbd>Ctrl K</kbd>
+              </button>
+              <div className="topbar-actions">
+                <ConnectionLabel
+                  connected={connected}
+                  onRefresh={() => void refresh()}
+                />
+                <button
+                  className="icon-button refresh-button"
+                  title="刷新本地数据"
+                  aria-label="刷新数据"
+                  disabled={refreshing}
+                  onClick={() => void refresh()}
+                >
+                  <RefreshCw size={17} className={refreshing ? "spin" : ""} />
+                </button>
+                <span className="topbar-separator" />
+                <button
+                  className="icon-button"
+                  aria-label="切换主题"
+                  title="切换深浅主题"
+                  onClick={toggleTheme}
+                >
+                  {theme === "light" ? (
+                    <Sun size={21} strokeWidth={1.5} />
+                  ) : (
+                    <Moon size={20} strokeWidth={1.5} />
+                  )}
+                </button>
+                <button
+                  className="button new-content-button"
+                  aria-label="新建内容"
+                  onClick={() => setCreationOpen(true)}
+                >
+                  <Plus size={17} />
+                  <span>新建内容</span>
+                </button>
+              </div>
+            </>
           )}
-          <button
-            className="search-trigger"
-            onClick={() => setSearchOpen(true)}
-          >
-            <Search size={19} strokeWidth={1.7} />
-            <span>搜索内容或命令</span>
-            <kbd>Ctrl K</kbd>
-          </button>
-          <div className="topbar-actions">
-            <ConnectionLabel
-              connected={connected}
-              onRefresh={() => void refresh()}
-            />
-            <button
-              className="icon-button refresh-button"
-              title="刷新本地数据"
-              aria-label="刷新数据"
-              disabled={refreshing}
-              onClick={() => void refresh()}
-            >
-              <RefreshCw size={17} className={refreshing ? "spin" : ""} />
-            </button>
-            <span className="topbar-separator" />
-            <button
-              className="icon-button"
-              aria-label="切换主题"
-              title="切换深浅主题"
-              onClick={toggleTheme}
-            >
-              {theme === "light" ? (
-                <Sun size={21} strokeWidth={1.5} />
-              ) : (
-                <Moon size={20} strokeWidth={1.5} />
-              )}
-            </button>
-            <button
-              className="button new-content-button"
-              aria-label="新建内容"
-              onClick={() => setCreationOpen(true)}
-            >
-              <Plus size={17} />
-              <span>新建内容</span>
-            </button>
-          </div>
         </header>
         {!connected && (
           <div className="connection-banner" role="alert">
@@ -706,16 +701,7 @@ export default function App() {
               onFilters={updateLibraryFilters}
             />
           )}
-          {view === "diagrams" && (
-            <LibraryView
-              key="diagrams"
-              {...common}
-              kind="diagram"
-              onNew={onNew}
-              filters={library}
-              onFilters={updateLibraryFilters}
-            />
-          )}
+          {view === "write" && <WriteView {...common} onNew={onNew} />}
           {view === "planner" && (
             <TaskPlanner {...common} setDirty={setDirty} />
           )}
@@ -726,14 +712,13 @@ export default function App() {
               initial={selection}
               initialBody={templateBody}
               kind={kind}
+              format={format}
               setDirty={setDirty}
               onBack={() => navigate(origin.current, false)}
               backLabel={
                 "返回" +
-                (origin.current === "ai"
-                  ? "AI 辅助"
-                  : navigation.find(([id]) => id === origin.current)?.[1] ||
-                    "内容库")
+                (allNavigation.find(([id]) => id === origin.current)?.[1] ||
+                  "内容库")
               }
             />
           )}
@@ -755,25 +740,6 @@ export default function App() {
               />
             </Suspense>
           )}
-          {view === "resources" && (
-            <Resources
-              {...common}
-              onTemplate={(value, body) => {
-                if (value === "prompt") {
-                  if (navigate("ai")) setPrompt(body);
-                } else onNew(value === "mermaid" ? "diagram" : "article", body);
-              }}
-            />
-          )}
-          {view === "ai" && (
-            <AI
-              key={prompt}
-              {...common}
-              initialPrompt={prompt}
-              setDirty={setDirty}
-            />
-          )}
-          {view === "publish" && <Publish {...common} />}
           {view === "settings" && (
             <SettingsView {...common} setDirty={setDirty} />
           )}

@@ -374,15 +374,6 @@ label.button input,
   align-items: center;
   gap: 14px;
 }
-.breadcrumb {
-  font-size: 10px;
-  color: var(--muted);
-  letter-spacing: 0.5px;
-}
-.breadcrumb > span {
-  padding: 0 13px;
-  opacity: 0.5;
-}
 .topbar-actions {
   gap: 8px;
 }
@@ -1712,12 +1703,6 @@ label.button input,
   }
   .topbar-actions {
     gap: 3px !important;
-  }
-  .breadcrumb {
-    font-size: 9px;
-  }
-  .breadcrumb > span {
-    padding: 0 6px;
   }
   .search-trigger {
     padding: 4px 8px;

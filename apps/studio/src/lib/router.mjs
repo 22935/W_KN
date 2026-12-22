@@ -4,26 +4,23 @@
 //   #/overview
 //   #/library?kind=article&project=p1&month=1&scope=all&sort=updated&search=关键词&view=list
 //   #/documents/:id?from=library
-//   #/documents/new?kind=note&from=library
+//   #/documents/new?kind=note&format=latex&from=write
 //   #/projects/:id
-//   #/papers  #/diagrams  #/resources  #/publish  #/planner  #/ai  #/settings
+//   #/write  #/papers  #/planner  #/settings
 //
 // 会话 token 由 api.ts 在模块加载时从 #token=… 消费并清理，本模块不处理 token。
 
 const VIEWS = [
   "overview",
   "library",
+  "write",
   "papers",
-  "diagrams",
-  "resources",
-  "publish",
   "planner",
-  "ai",
   "settings",
   "notfound",
 ];
 
-const ENCODABLE = ["kind", "project", "scope", "sort", "search", "view", "from"];
+const ENCODABLE = ["kind", "format", "project", "scope", "sort", "search", "view", "from"];
 
 function text(params, key) {
   const value = params.get(key);
@@ -32,6 +29,10 @@ function text(params, key) {
 
 function normaliseKind(value) {
   return ["article", "note", "paper", "diagram"].includes(value) ? value : null;
+}
+
+function normaliseFormat(value) {
+  return ["markdown", "mermaid", "latex"].includes(value) ? value : null;
 }
 
 /**
@@ -67,6 +68,7 @@ export function parseRoute(hash = "") {
       documentId: null,
       projectId: null,
       kind: null,
+      format: null,
       month: false,
       scope: null,
       sort: null,
@@ -81,6 +83,7 @@ export function parseRoute(hash = "") {
     documentId: null,
     projectId: null,
     kind: null,
+    format: null,
     month: params.get("month") === "1",
     scope: text(params, "scope"),
     sort: text(params, "sort"),
@@ -100,6 +103,7 @@ export function parseRoute(hash = "") {
     if (id === "new") {
       route.view = "editor";
       route.kind = normaliseKind(text(params, "kind")) || "article";
+      route.format = normaliseFormat(text(params, "format"));
       return route;
     }
     route.view = "editor";
@@ -124,7 +128,6 @@ export function parseRoute(hash = "") {
     route.projectId = text(params, "project");
     return route;
   }
-
   route.view = "notfound";
   return route;
 }
@@ -166,7 +169,11 @@ export function serializeRoute(route) {
   return `#${path}${query ? `?${query}` : ""}`;
 }
 
-/** 文档路由的实际视图由文档 kind 决定：paper 进阅读器，其余进编辑器。 */
-export function resolveDocumentView(kind) {
-  return kind === "paper" ? "reader" : "editor";
+/**
+ * 文档路由的实际视图由 kind + format 决定：
+ * 阅读论文（paper + markdown）进阅读器，其余进编辑器。
+ * 自写的 LaTeX 学术论文（paper + latex）走编辑器源码工作区。
+ */
+export function resolveDocumentView(kind, format) {
+  return kind === "paper" && format !== "latex" ? "reader" : "editor";
 }
