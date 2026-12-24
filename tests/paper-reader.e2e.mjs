@@ -370,6 +370,168 @@ test(
         "2",
       );
     });
+    await scenario("页内绘制批注、自动保存、重开回显与删除", async () => {
+      await page.getByLabel("PDF 页码", { exact: true }).fill("1");
+      await page.getByLabel("PDF 页码", { exact: true }).press("Enter");
+      await ready();
+      await page.locator(".pdf-viewport").evaluate((element) => {
+        element.scrollTop = 0;
+      });
+      const ink = page.locator(".pdf-ink-layer");
+      await ink.waitFor();
+      const box = await ink.boundingBox();
+      assert.ok(box && box.width > 100 && box.height > 200, "批注图层随页面渲染");
+      const drag = async (from, to) => {
+        await page.mouse.move(
+          box.x + box.width * from[0],
+          box.y + box.height * from[1],
+        );
+        await page.mouse.down();
+        await page.mouse.move(
+          box.x + box.width * to[0],
+          box.y + box.height * to[1],
+          { steps: 6 },
+        );
+        await page.mouse.up();
+      };
+      await page.getByRole("button", { name: "画笔", exact: true }).click();
+      await expect(
+        page.getByRole("button", { name: "画笔", exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
+      await drag([0.18, 0.04], [0.42, 0.11]);
+      await expect(
+        page.locator('.pdf-ink-layer .pdf-annotation[data-kind="pen"]'),
+      ).toHaveCount(1);
+      await page.getByRole("button", { name: "高亮", exact: true }).click();
+      await page.getByRole("button", { name: "红色批注", exact: true }).click();
+      await drag([0.18, 0.13], [0.5, 0.15]);
+      await expect(
+        page.locator('.pdf-ink-layer .pdf-annotation[data-kind="highlight"]'),
+      ).toHaveCount(1);
+      await page.getByRole("button", { name: "框选", exact: true }).click();
+      await drag([0.55, 0.04], [0.8, 0.1]);
+      await expect(
+        page.locator('.pdf-ink-layer .pdf-annotation[data-kind="rect"]'),
+      ).toHaveCount(1);
+      await page.getByRole("button", { name: "箭头", exact: true }).click();
+      await drag([0.55, 0.12], [0.8, 0.17]);
+      await expect(
+        page.locator('.pdf-ink-layer .pdf-annotation[data-kind="arrow"]'),
+      ).toHaveCount(1);
+      await page.getByRole("button", { name: "文字", exact: true }).click();
+      await page.mouse.click(
+        box.x + box.width * 0.2,
+        box.y + box.height * 0.2,
+      );
+      await page.getByLabel("批注文字", { exact: true }).fill("重点：方法假设");
+      await page
+        .getByRole("button", { name: "保存批注文字", exact: true })
+        .click();
+      await expect(
+        page.locator('.pdf-ink-layer .pdf-annotation[data-kind="text"]'),
+      ).toHaveCount(1);
+      await expect(page.locator(".pdf-ink-layer text")).toContainText(
+        "重点：方法假设",
+      );
+      await expect
+        .poll(async () => {
+          const doc = await api("/documents/" + docId);
+          return doc.metadata.reader.annotations.length;
+        })
+        .toBe(5);
+      const saved = await api("/documents/" + docId);
+      const marks = saved.metadata.reader.annotations;
+      assert.deepEqual(
+        [...new Set(marks.map((item) => item.kind))].sort(),
+        ["arrow", "highlight", "pen", "rect", "text"],
+      );
+      for (const mark of marks) {
+        assert.equal(mark.assetId, saved.metadata.reader.pdfAssetId);
+        assert.equal(mark.page, 1);
+        assert.ok(mark.strokeWidth > 0 && mark.strokeWidth <= 0.03);
+        for (const [x, y] of mark.points)
+          assert.ok(x >= 0 && x <= 1 && y >= 0 && y <= 1, "批注坐标为归一化值");
+      }
+      assert.equal(
+        marks.find((item) => item.kind === "text").text,
+        "重点：方法假设",
+      );
+      assert.ok(saved.assetIds.includes(saved.metadata.reader.pdfAssetId));
+      await expect(page.locator(".paper-save-indicator")).toContainText(
+        "已保存",
+      );
+      await page
+        .locator(".reader-right")
+        .getByRole("tab", { name: /^批注/ })
+        .click();
+      await expect(page.locator(".paper-annotation-list")).toContainText(
+        "重点：方法假设",
+      );
+      await expect(page.locator(".paper-annotation-card")).toHaveCount(5);
+      const removeArrow = page.getByRole("button", {
+        name: "删除批注：箭头标记",
+        exact: true,
+      });
+      await expect(removeArrow).toBeEnabled();
+      await removeArrow.click();
+      await expect(page.locator(".paper-annotation-card")).toHaveCount(4);
+      await expect
+        .poll(async () => {
+          const doc = await api("/documents/" + docId);
+          return doc.metadata.reader.annotations.length;
+        })
+        .toBe(4);
+      await expect(page.locator(".paper-save-indicator")).toContainText(
+        "已保存",
+      );
+      await page
+        .getByRole("button", { name: "选择", exact: true })
+        .click();
+      await page.getByRole("button", { name: "旋转页面", exact: true }).click();
+      await ready();
+      await expect(page.locator(".pdf-ink-layer .pdf-annotation")).toHaveCount(
+        4,
+      );
+      for (let index = 0; index < 3; index++)
+        await page
+          .getByRole("button", { name: "旋转页面", exact: true })
+          .click();
+      await ready();
+      await page.locator(".pdf-zoom select").selectOption("1.25");
+      await ready();
+      await expect(page.locator(".pdf-ink-layer .pdf-annotation")).toHaveCount(
+        4,
+      );
+      await page.locator(".pdf-zoom select").selectOption("fit");
+      await ready();
+      await page.locator(".pdf-viewport").evaluate((element) => {
+        element.scrollTop = 0;
+      });
+      await page.screenshot({
+        path: join(project, "test-results/yanshan-paper-annotations.png"),
+        fullPage: true,
+      });
+      await nav();
+      await page.getByRole("button", { name: "我的收藏", exact: true }).click();
+      await page
+        .getByRole("button", { name: /Dynamic Mode Decomposition/ })
+        .click();
+      await ready();
+      await expect(page.getByLabel("PDF 页码", { exact: true })).toHaveValue(
+        "1",
+      );
+      await expect(page.locator(".pdf-ink-layer .pdf-annotation")).toHaveCount(
+        4,
+      );
+      await expect(page.locator(".pdf-ink-layer text")).toContainText(
+        "重点：方法假设",
+      );
+      await page
+        .locator(".reader-right")
+        .getByRole("tab", { name: /^批注/ })
+        .click();
+      await expect(page.locator(".paper-annotation-card")).toHaveCount(4);
+    });
     await scenario("手动翻译归档与三种下载", async () => {
       await page
         .locator(".reader-right")
@@ -404,6 +566,8 @@ test(
       const markdown = (await download("导出阅读笔记")).toString();
       assert.match(markdown, /Koopman/);
       assert.match(markdown, /先理解其假设/);
+      assert.match(markdown, /页内绘制批注/);
+      assert.match(markdown, /重点：方法假设/);
       const csl = JSON.parse((await download("导出 CSL-JSON 引用")).toString());
       assert.equal(
         csl[0].title,

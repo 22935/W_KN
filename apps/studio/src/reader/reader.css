@@ -807,6 +807,220 @@
   min-width: 26px;
   min-height: 28px;
 }
+/* 页内绘制批注：工具条、归一化 SVG 图层与文字编辑器 */
+.pdf-ink-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  min-height: 41px;
+  padding: 5px 8px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.pdf-ink-tools,
+.pdf-ink-colors {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.pdf-ink-tools {
+  padding-right: 6px;
+  margin-right: 2px;
+  border-right: 1px solid var(--line-soft);
+}
+.pdf-ink-toolbar .icon-button {
+  min-width: 28px;
+  min-height: 29px;
+  border-radius: 5px;
+  color: var(--ink);
+}
+.pdf-ink-toolbar .icon-button.active {
+  background: var(--green-soft);
+  color: var(--green);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green) 35%, transparent);
+}
+.pdf-ink-toolbar .icon-button:disabled {
+  opacity: 0.3;
+}
+.pdf-ink-color {
+  width: 18px;
+  height: 18px;
+  margin: 0 2px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--ink-color);
+  box-shadow: 0 0 0 1px var(--line);
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.pdf-ink-color:hover {
+  transform: scale(1.1);
+}
+.pdf-ink-color.active {
+  box-shadow: 0 0 0 2px var(--ink-color);
+}
+.pdf-ink-color:disabled {
+  opacity: 0.35;
+}
+.pdf-ink-weight select {
+  height: 27px;
+  width: 52px;
+  padding: 2px 4px;
+  margin: 0;
+  font-size: 11px;
+  border-color: var(--line);
+  background: var(--surface-raised);
+  border-radius: 5px;
+}
+.pdf-ink-hint {
+  font-size: 10px;
+  color: var(--muted);
+  margin-left: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pdf-page.is-inking .textLayer {
+  user-select: none;
+  pointer-events: none;
+}
+.pdf-ink-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  touch-action: none;
+  overflow: visible;
+}
+.pdf-ink-layer.is-drawing {
+  pointer-events: auto;
+  cursor: crosshair;
+}
+.pdf-ink-layer .pdf-annotation {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.pdf-ink-layer.is-drawing .pdf-annotation {
+  pointer-events: none;
+  cursor: crosshair;
+}
+.pdf-ink-layer .pdf-annotation.is-selected {
+  filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 2px var(--green));
+}
+.pdf-ink-text-editor {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px;
+  width: 228px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  box-shadow: var(--shadow-raised);
+}
+.pdf-ink-text-editor input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 3px 7px;
+  margin: 0;
+  font-size: 12px;
+}
+.pdf-ink-text-editor .button {
+  min-height: 28px;
+  padding: 3px 8px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+/* 右栏批注列表 */
+.reader-annotations-content {
+  padding: 16px 14px 20px;
+}
+.paper-annotation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 16px;
+}
+.paper-annotation-card {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.paper-annotation-card:hover {
+  border-color: color-mix(in srgb, var(--green) 45%, var(--line));
+}
+.paper-annotation-open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 9px;
+  align-items: flex-start;
+  padding: 10px 8px 10px 10px;
+  text-align: left;
+}
+.annotation-color-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.annotation-color-dot.color-yellow {
+  background: #e8a317;
+}
+.annotation-color-dot.color-green {
+  background: #2f9e6b;
+}
+.annotation-color-dot.color-red {
+  background: #d64545;
+}
+.annotation-color-dot.color-blue {
+  background: #3b82f6;
+}
+.paper-annotation-open > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+.paper-annotation-open strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.paper-annotation-open small {
+  font-size: 10px;
+  color: var(--muted);
+}
+.paper-annotation-open em {
+  font-style: normal;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.paper-annotation-card > .icon-button {
+  align-self: center;
+  margin-right: 4px;
+  min-width: 28px;
+  min-height: 30px;
+}
 /* Text-layer geometry follows Mozilla PDF.js (Apache-2.0). Scoped to this reader. */
 .pdf-page .textLayer {
   --min-font-size: 1;
@@ -1880,6 +2094,29 @@
   }
   .pdf-viewport {
     padding-top: 12px;
+  }
+  .pdf-ink-toolbar {
+    padding: 4px 5px;
+    gap: 2px;
+  }
+  .pdf-ink-toolbar .icon-button {
+    min-width: 27px;
+    min-height: 33px;
+  }
+  .pdf-ink-color {
+    width: 16px;
+    height: 16px;
+    margin: 0 1px;
+  }
+  .pdf-ink-weight select {
+    width: 48px;
+    font-size: 10px;
+  }
+  .pdf-ink-hint {
+    display: none;
+  }
+  .pdf-ink-text-editor {
+    width: 200px;
   }
   .pdf-page-caption {
     font-size: 9px;

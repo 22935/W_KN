@@ -86,6 +86,7 @@ export async function openPlatform(directory) {
           ...value.assetIds,
           ...(reading?.pdfAssetId ? [reading.pdfAssetId] : []),
           ...(reading?.bookmarks || []).map((bookmark) => bookmark.assetId),
+          ...(reading?.annotations || []).map((annotation) => annotation.assetId),
           ...(reading?.notes || []).flatMap((note) =>
             note.assetId ? [note.assetId] : [],
           ),
@@ -102,6 +103,7 @@ export async function openPlatform(directory) {
       const pageAssets = [
         reading?.pdfAssetId,
         ...(reading?.bookmarks || []).map((item) => item.assetId),
+        ...(reading?.annotations || []).map((item) => item.assetId),
         ...(reading?.notes || []).map((item) => item.assetId),
       ].filter(Boolean);
       if (

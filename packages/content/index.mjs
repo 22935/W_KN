@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { paperReaderSchema } from "./paper.mjs";
-export { paperReaderSchema, paperNoteSchema } from "./paper.mjs";
+export {
+  paperReaderSchema,
+  paperNoteSchema,
+  paperAnnotationSchema,
+} from "./paper.mjs";
 export { workItemSchema } from "./work-item.mjs";
 export {
   accountSchema,

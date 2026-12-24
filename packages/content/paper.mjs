@@ -25,6 +25,41 @@ export const paperNoteSchema = z
       });
   });
 
+const unit = z.number().min(0).max(1);
+const point = z.tuple([unit, unit]);
+export const paperAnnotationSchema = z
+  .object({
+    id,
+    assetId: id,
+    page,
+    kind: z.enum(["pen", "highlight", "rect", "arrow", "text"]),
+    color: z.enum(["yellow", "green", "red", "blue"]).default("yellow"),
+    // 归一化线宽（相对页面宽度），缩放后保持与原文比例一致。
+    strokeWidth: z.number().min(0.001).max(0.03).default(0.004),
+    // 以未旋转页面为基准的归一化坐标，渲染时按当前旋转角度换算。
+    points: z.array(point).min(1).max(400),
+    text: z.string().max(2000).default(""),
+    createdAt: z.string().datetime({ offset: true }),
+    updatedAt: z.string().datetime({ offset: true }),
+  })
+  .superRefine((annotation, context) => {
+    if (annotation.kind === "text") {
+      if (annotation.points.length !== 1)
+        context.addIssue({
+          code: "custom",
+          message: "文字批注需要一个定位点",
+          path: ["points"],
+        });
+      return;
+    }
+    if (annotation.points.length < 2)
+      context.addIssue({
+        code: "custom",
+        message: "绘制批注至少需要两个点",
+        path: ["points"],
+      });
+  });
+
 export const paperReaderSchema = z.object({
   schemaVersion: z.literal(1).default(1),
   favorite: z.boolean().default(false),
@@ -59,4 +94,5 @@ export const paperReaderSchema = z.object({
     )
     .max(1000)
     .default([]),
+  annotations: z.array(paperAnnotationSchema).max(2000).default([]),
 });

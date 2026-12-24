@@ -1,3 +1,4 @@
+import type { PaperAnnotation, PaperAnnotationKind } from "@yanshan/content";
 export interface OutlineEntry {
   id: string;
   title: string;
@@ -9,3 +10,5 @@ export interface PdfSelection {
   page: number;
   assetId: string;
 }
+export type InkTool = "select" | PaperAnnotationKind;
+export type AnnotationDraft = Omit<PaperAnnotation, "id" | "createdAt" | "updatedAt">;

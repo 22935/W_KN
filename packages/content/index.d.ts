@@ -18,6 +18,25 @@ export interface PaperBookmark {
   page: number;
   label: string;
 }
+export type PaperAnnotationKind =
+  | "pen"
+  | "highlight"
+  | "rect"
+  | "arrow"
+  | "text";
+export type PaperAnnotationColor = "yellow" | "green" | "red" | "blue";
+export interface PaperAnnotation {
+  id: string;
+  assetId: string;
+  page: number;
+  kind: PaperAnnotationKind;
+  color: PaperAnnotationColor;
+  strokeWidth: number;
+  points: [number, number][];
+  text: string;
+  createdAt: string;
+  updatedAt: string;
+}
 export interface PaperReaderState {
   schemaVersion: 1;
   favorite: boolean;
@@ -39,6 +58,7 @@ export interface PaperReaderState {
   language: string;
   notes: PaperNote[];
   bookmarks: PaperBookmark[];
+  annotations: PaperAnnotation[];
 }
 export interface DocumentMetadata {
   date?: string;

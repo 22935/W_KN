@@ -18,6 +18,10 @@ export function getReaderState(metadata = {}) {
       tags: [...(note.tags || [])],
     })),
     bookmarks: (reader.bookmarks || []).map((bookmark) => ({ ...bookmark })),
+    annotations: (reader.annotations || []).map((annotation) => ({
+      ...annotation,
+      points: (annotation.points || []).map((point) => [...point]),
+    })),
   };
 }
 
@@ -119,6 +123,28 @@ export function exportReadingNotes(document) {
       lines.push(...note.quote.split("\n").map((line) => "> " + line), "");
     lines.push(note.content, "");
     if (note.tags.length) lines.push("标签：" + note.tags.join(" / "), "");
+  }
+  const reader = getReaderState(document.metadata);
+  const marks = reader.annotations.filter((item) => item.text.trim());
+  if (marks.length) {
+    const labels = {
+      pen: "画笔",
+      highlight: "高亮",
+      rect: "框选",
+      arrow: "箭头",
+      text: "文字批注",
+    };
+    lines.push("## 页内绘制批注", "");
+    for (const mark of marks)
+      lines.push(
+        "- 第 " +
+          mark.page +
+          " 页 · " +
+          (labels[mark.kind] || mark.kind) +
+          "：" +
+          mark.text.trim(),
+      );
+    lines.push("");
   }
   return lines.join("\n");
 }

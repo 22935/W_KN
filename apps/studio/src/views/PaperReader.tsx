@@ -14,6 +14,7 @@ import {
   LoaderCircle,
   NotebookPen,
   Paperclip,
+  PenLine,
   Save,
   Share2,
   Star,
@@ -21,7 +22,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import type { PaperBookmark, PaperNote } from "@yanshan/content";
+import type { PaperAnnotation, PaperBookmark, PaperNote } from "@yanshan/content";
 import type { Asset, ContentDocument, ViewProps } from "../types";
 import { Button, Modal } from "../components/Shared";
 import { download, downloadBlob, errorText, upload } from "../api";
@@ -35,6 +36,7 @@ import {
 } from "../lib/paper-reader.mjs";
 import ReaderNavigation from "../reader/ReaderNavigation";
 import ReaderNotes from "../reader/ReaderNotes";
+import ReaderAnnotations from "../reader/ReaderAnnotations";
 import ReaderResources from "../reader/ReaderResources";
 import TranslationPanel from "../reader/TranslationPanel";
 import {
@@ -43,7 +45,7 @@ import {
   LayerNotesDialog,
 } from "../reader/PaperDialogs";
 import { usePaperSession } from "../reader/usePaperSession";
-import type { OutlineEntry, PdfSelection } from "../reader/types";
+import type { AnnotationDraft, OutlineEntry, PdfSelection } from "../reader/types";
 import "../reader/reader.css";
 
 const PdfReader = lazy(() => import("../reader/PdfReader"));
@@ -106,6 +108,10 @@ export default function PaperReader({
   const blocked = busy || uploading;
   const notes = getReadingNotes(doc);
   const bookmarks = reader.bookmarks.filter((item) => item.assetId === pdf?.id);
+  const annotations = pdf
+    ? reader.annotations.filter((item) => item.assetId === pdf.id)
+    : [];
+  const annotationQueue = useRef<Promise<unknown>>(Promise.resolve());
   const project = state.projects.find((item) => item.id === doc.projectId);
 
   useEffect(() => {
@@ -284,6 +290,48 @@ export default function PaperReader({
         },
       },
     });
+  };
+  // 批注在页面绘制时立即落库：串行排队，避免连续落笔互相覆盖。
+  const queueAnnotationSave = () => {
+    annotationQueue.current = annotationQueue.current.then(async () => {
+      await save();
+    });
+    return annotationQueue.current;
+  };
+  const addAnnotation = (draft: AnnotationDraft) => {
+    const latest = getReaderState(current.current.metadata);
+    const now = new Date().toISOString();
+    const annotation: PaperAnnotation = {
+      id: crypto.randomUUID(),
+      ...draft,
+      createdAt: now,
+      updatedAt: now,
+    };
+    patchReader({ annotations: [...latest.annotations, annotation] });
+    void queueAnnotationSave();
+  };
+  const removeAnnotation = (id: string) => {
+    const latest = getReaderState(current.current.metadata);
+    patchReader({
+      annotations: latest.annotations.filter((item) => item.id !== id),
+    });
+    void queueAnnotationSave();
+  };
+  const editAnnotation = (id: string, text: string) => {
+    const latest = getReaderState(current.current.metadata);
+    const now = new Date().toISOString();
+    patchReader({
+      annotations: latest.annotations.map((item) =>
+        item.id === id ? { ...item, text, updatedAt: now } : item,
+      ),
+    });
+    void queueAnnotationSave();
+  };
+  const locateAnnotation = (annotation: PaperAnnotation) => {
+    setRightTab("annotations");
+    setMobile("pdf");
+    if (pdf?.id === annotation.assetId && annotation.page !== page)
+      go(annotation.page);
   };
   const importPdf = async (file: File) => {
     if (blocked) return;
@@ -598,6 +646,10 @@ export default function PaperReader({
               <PdfReader
                 asset={pdf}
                 page={page}
+                annotations={annotations}
+                onAddAnnotation={addAnnotation}
+                onDeleteAnnotation={removeAnnotation}
+                onEditAnnotation={editAnnotation}
                 onPageChange={go}
                 onReady={(total, entries) => {
                   setPages(total);
@@ -701,6 +753,15 @@ export default function PaperReader({
             </button>
             <button
               role="tab"
+              aria-selected={rightTab === "annotations"}
+              onClick={() => setRightTab("annotations")}
+            >
+              <PenLine size={16} />
+              批注
+              {annotations.length > 0 && <span>{annotations.length}</span>}
+            </button>
+            <button
+              role="tab"
               aria-selected={rightTab === "resources"}
               onClick={() => setRightTab("resources")}
             >
@@ -728,6 +789,14 @@ export default function PaperReader({
                 onLocate={locateNote}
                 onLayers={() => setLayersOpen(true)}
                 onPrompt={prepareSummary}
+              />
+            </div>
+            <div hidden={rightTab !== "annotations"}>
+              <ReaderAnnotations
+                annotations={annotations}
+                busy={blocked}
+                onLocate={locateAnnotation}
+                onDelete={(annotation) => removeAnnotation(annotation.id)}
               />
             </div>
             <div hidden={rightTab !== "resources"}>
