@@ -3790,31 +3790,168 @@ label.button {
   }
 }
 
+
 /* ==========================================================================
    编辑区：CSDN 风格的单栏沉浸写作（无侧栏、无顶栏、无预览分栏）
+   支持切换背景：山岚 / 素白 / 宣纸 / 护眼 / 夜读
    ========================================================================== */
 .workspace.view-editor {
+  --cs-page: #eaf1f2;
+  --cs-surface: rgba(255, 255, 255, 0.94);
   --cs-bg: #ffffff;
   --cs-toolbar: #f7f8fa;
-  --cs-border: #e6e8ed;
+  --cs-border: #e5e9ec;
+  --cs-border-soft: #eef1f4;
   --cs-ink: #2e333b;
   --cs-muted: #8a919e;
   --cs-accent: #ca0c29;
   --cs-accent-soft: #fdf0f2;
   --cs-placeholder: #b7bcc6;
+  --cs-shadow: 0 22px 54px -30px rgba(33, 54, 62, 0.28),
+    0 1px 3px rgba(33, 54, 62, 0.05);
+  --cs-grain-opacity: 0.16;
+  --cs-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.35'/%3E%3C/svg%3E");
   margin-left: 0;
-  background: var(--cs-bg);
+  background: var(--cs-page);
 }
 :root[data-theme="dark"] .workspace.view-editor {
+  --cs-page: #171c22;
+  --cs-surface: rgba(31, 35, 41, 0.94);
   --cs-bg: #1f2329;
   --cs-toolbar: #262b32;
   --cs-border: #353b44;
+  --cs-border-soft: #2c323a;
   --cs-ink: #e4e7ed;
   --cs-muted: #9aa2ae;
   --cs-accent: #e35d6f;
   --cs-accent-soft: #3b272b;
   --cs-placeholder: #6d7582;
+  --cs-shadow: 0 24px 60px -30px rgba(0, 0, 0, 0.6);
+  --cs-grain-opacity: 0.07;
 }
+
+/* 背景主题：整页铺底，写作区以柔和卡片浮于其上。 */
+.workspace.view-editor .editor-page[data-editor-bg="mist"] {
+  --cs-page: #eaf1f2;
+  background-color: #eaf1f2;
+  background-image: radial-gradient(
+      ellipse 70% 45% at 88% 8%,
+      rgba(255, 255, 255, 0.92),
+      transparent 62%
+    ),
+    radial-gradient(
+      ellipse 65% 50% at 8% 92%,
+      rgba(176, 205, 208, 0.5),
+      transparent 66%
+    ),
+    linear-gradient(168deg, #f4f8f8 0%, #e6eff0 48%, #dae6e9 100%);
+}
+.workspace.view-editor .editor-page[data-editor-bg="paper"] {
+  --cs-page: #fafbfc;
+  --cs-surface: rgba(255, 255, 255, 0.98);
+  --cs-grain-opacity: 0.08;
+  background-color: #fafbfc;
+  background-image: radial-gradient(
+    ellipse 80% 50% at 50% 0%,
+    #ffffff 0%,
+    #f4f6f8 100%
+  );
+}
+.workspace.view-editor .editor-page[data-editor-bg="warm"] {
+  --cs-page: #f4ebd9;
+  --cs-surface: rgba(255, 253, 247, 0.94);
+  --cs-bg: #fffdf8;
+  --cs-toolbar: #f8f1e4;
+  --cs-border: #e6dac6;
+  --cs-border-soft: #efe6d8;
+  --cs-ink: #3a332a;
+  --cs-muted: #8d8170;
+  --cs-placeholder: #b6a996;
+  --cs-grain-opacity: 0.24;
+  background-color: #f4ebd9;
+  background-image: radial-gradient(
+      ellipse 65% 45% at 82% 6%,
+      rgba(255, 250, 236, 0.95),
+      transparent 65%
+    ),
+    radial-gradient(
+      ellipse 60% 45% at 12% 90%,
+      rgba(224, 198, 156, 0.42),
+      transparent 68%
+    ),
+    linear-gradient(162deg, #faf4e8 0%, #f3e8d4 55%, #ecdcbf 100%);
+}
+.workspace.view-editor .editor-page[data-editor-bg="sage"] {
+  --cs-page: #ecf3e8;
+  --cs-surface: rgba(252, 254, 250, 0.94);
+  --cs-bg: #fcfefa;
+  --cs-toolbar: #f2f6ee;
+  --cs-border: #dbe5d5;
+  --cs-border-soft: #e8efe3;
+  --cs-ink: #2d382c;
+  --cs-muted: #7c8b78;
+  --cs-placeholder: #a8b5a4;
+  --cs-grain-opacity: 0.18;
+  background-color: #ecf3e8;
+  background-image: radial-gradient(
+      ellipse 70% 45% at 85% 10%,
+      rgba(255, 255, 255, 0.9),
+      transparent 62%
+    ),
+    radial-gradient(
+      ellipse 60% 50% at 10% 90%,
+      rgba(174, 201, 168, 0.42),
+      transparent 66%
+    ),
+    linear-gradient(165deg, #f4f8f1 0%, #e8f0e3 55%, #dfe9d9 100%);
+}
+.workspace.view-editor .editor-page[data-editor-bg="night"] {
+  --cs-page: #161b21;
+  --cs-surface: rgba(30, 35, 42, 0.94);
+  --cs-bg: #1e232a;
+  --cs-toolbar: #252b33;
+  --cs-border: #363e48;
+  --cs-border-soft: #2c333c;
+  --cs-ink: #e5e9ef;
+  --cs-muted: #98a2b0;
+  --cs-accent: #e35d6f;
+  --cs-accent-soft: #3b272b;
+  --cs-placeholder: #6c7684;
+  --cs-shadow: 0 26px 64px -30px rgba(0, 0, 0, 0.75);
+  --cs-grain-opacity: 0.06;
+  background-color: #161b21;
+  background-image: radial-gradient(
+      ellipse 70% 45% at 78% 5%,
+      rgba(74, 96, 122, 0.32),
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse 60% 50% at 15% 95%,
+      rgba(55, 72, 86, 0.35),
+      transparent 65%
+    ),
+    linear-gradient(165deg, #1d232b 0%, #14181e 100%);
+}
+.workspace.view-editor .editor-page::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--cs-grain);
+  opacity: var(--cs-grain-opacity);
+  mix-blend-mode: soft-light;
+}
+.workspace.view-editor .editor-heading,
+.workspace.view-editor .editor-title,
+.workspace.view-editor .properties-grid,
+.workspace.view-editor .attached-resources,
+.workspace.view-editor .paper-layer-bar,
+.workspace.view-editor .editor-canvas {
+  position: relative;
+  z-index: 1;
+}
+
 .workspace.view-editor .main-content.is-editor {
   max-width: none;
   padding: 0;
@@ -3822,7 +3959,7 @@ label.button {
 }
 .workspace.view-editor .editor-page {
   height: 100dvh;
-  background: var(--cs-bg);
+  background-color: var(--cs-page);
   color: var(--cs-ink);
   font-family: var(--sans);
 }
@@ -3830,12 +3967,13 @@ label.button {
   position: sticky;
   top: 0;
   z-index: 10;
-  height: 52px;
-  padding: 0 24px;
+  height: 56px;
+  padding: 0 28px;
   margin: 0;
   border: 0;
   border-bottom: 1px solid var(--cs-border);
-  background: var(--cs-bg);
+  background: color-mix(in srgb, var(--cs-surface) 76%, transparent);
+  backdrop-filter: blur(16px) saturate(1.15);
   flex-wrap: nowrap;
   gap: 14px;
 }
@@ -3843,6 +3981,7 @@ label.button {
   gap: 6px;
   font-size: 13px;
   color: var(--cs-muted);
+  transition: color 0.16s ease;
 }
 .workspace.view-editor .editor-heading .text-link:hover {
   color: var(--cs-accent);
@@ -3859,38 +3998,115 @@ label.button {
 .workspace.view-editor .editor-heading .button {
   min-height: 32px;
   padding: 4px 14px;
-  border-radius: 4px;
+  border-radius: 5px;
   font-size: 13px;
   font-weight: 400;
   box-shadow: none;
   border: 1px solid var(--cs-border);
-  background: var(--cs-bg);
+  background: var(--cs-surface);
   color: var(--cs-ink);
+  transition: background 0.16s ease, border-color 0.16s ease,
+    box-shadow 0.16s ease;
 }
 .workspace.view-editor .editor-heading .button:hover {
   background: var(--cs-toolbar);
+  border-color: color-mix(in srgb, var(--cs-border) 70%, var(--cs-muted) 30%);
 }
 .workspace.view-editor .editor-heading .button.editor-save {
   border-color: var(--cs-accent);
   background: var(--cs-accent);
   color: #fff;
   padding: 4px 20px;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--cs-accent) 26%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 .workspace.view-editor .editor-heading .button.editor-save:hover {
-  filter: brightness(0.92);
+  filter: brightness(0.94);
   background: var(--cs-accent);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--cs-accent) 32%, transparent);
 }
+
+/* 背景切换器 */
+.workspace.view-editor .editor-bg-picker {
+  position: relative;
+}
+.workspace.view-editor .editor-heading .icon-button.editor-bg-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--cs-border);
+  border-radius: 5px;
+  background: var(--cs-surface);
+  color: var(--cs-muted);
+  transition: color 0.16s ease, background 0.16s ease,
+    border-color 0.16s ease;
+}
+.workspace.view-editor .editor-heading .icon-button.editor-bg-trigger:hover,
+.workspace.view-editor .editor-heading .icon-button.editor-bg-trigger[aria-expanded="true"] {
+  color: var(--cs-accent);
+  background: var(--cs-accent-soft);
+  border-color: color-mix(in srgb, var(--cs-accent) 24%, var(--cs-border));
+}
+.workspace.view-editor .editor-bg-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  min-width: 152px;
+  padding: 6px;
+  border: 1px solid var(--cs-border);
+  border-radius: 10px;
+  background: var(--cs-surface);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 18px 42px -16px rgba(20, 30, 36, 0.26);
+}
+.workspace.view-editor .editor-bg-menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cs-ink);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.workspace.view-editor .editor-bg-menu button:hover {
+  background: var(--cs-toolbar);
+}
+.workspace.view-editor .editor-bg-menu button.is-active {
+  color: var(--cs-accent);
+  background: var(--cs-accent-soft);
+}
+.workspace.view-editor .editor-bg-menu .bg-swatch {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.workspace.view-editor .editor-bg-menu button svg {
+  margin-left: auto;
+}
+
 .workspace.view-editor .editor-title,
 .workspace.view-editor .properties-grid,
 .workspace.view-editor .attached-resources,
-.workspace.view-editor .paper-layer-bar,
-.workspace.view-editor .editor-canvas {
+.workspace.view-editor .paper-layer-bar {
   width: 100%;
   max-width: 1120px;
   margin-inline: auto;
 }
 .workspace.view-editor .editor-title {
-  padding: 22px 12px 14px;
+  padding: 26px 12px 18px;
 }
 .workspace.view-editor .editor-title > input {
   width: 100%;
@@ -3902,11 +4118,13 @@ label.button {
   background: transparent;
   box-shadow: none;
   color: var(--cs-ink);
-  font: 600 28px/1.4 var(--sans);
-  letter-spacing: 0;
+  font: 600 30px/1.35 var(--sans);
+  letter-spacing: -0.02em;
+  transition: border-color 0.18s ease;
 }
 .workspace.view-editor .editor-title > input::placeholder {
   color: var(--cs-placeholder);
+  font-weight: 500;
 }
 .workspace.view-editor .editor-title > input:focus {
   border-bottom-color: var(--cs-accent);
@@ -3914,34 +4132,39 @@ label.button {
   box-shadow: none;
 }
 .workspace.view-editor .editor-canvas {
+  width: min(1120px, calc(100% - 48px));
+  max-width: 1120px;
   height: auto;
   min-height: 0;
   flex: 1;
   display: flex;
   flex-direction: column;
-  margin-top: 0;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  background: var(--cs-bg);
+  margin: 0 auto 24px;
+  border: 1px solid var(--cs-border);
+  border-radius: 12px;
+  box-shadow: var(--cs-shadow);
+  background: var(--cs-surface);
   overflow: hidden;
 }
 .workspace.view-editor .source-pane,
 .workspace.view-editor .md-editor {
   flex: 1;
   min-height: 0;
+  overflow: hidden;
 }
 .workspace.view-editor .md-toolbar {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   flex: none;
-  gap: 4px;
-  padding: 6px 8px;
+  gap: 2px 4px;
+  padding: 8px 10px;
   border: 0;
-  border-top: 1px solid var(--cs-border);
-  border-bottom: 1px solid var(--cs-border);
+  border-bottom: 1px solid var(--cs-border-soft);
   background: var(--cs-toolbar);
-  overflow-x: auto;
-  scrollbar-width: thin;
+  overflow: visible;
+  scrollbar-width: none;
+}
+.workspace.view-editor .md-toolbar::-webkit-scrollbar {
+  display: none;
 }
 .workspace.view-editor .md-tool-group {
   flex: none;
@@ -3956,8 +4179,9 @@ label.button {
   height: 28px;
   padding: 0 5px;
   border-color: transparent;
-  border-radius: 4px;
+  border-radius: 5px;
   color: var(--cs-ink);
+  transition: background 0.14s ease, color 0.14s ease;
 }
 .workspace.view-editor .md-tool:hover {
   border-color: transparent;
@@ -3971,7 +4195,7 @@ label.button {
   height: 28px;
   padding: 0 8px;
   border: 1px solid var(--cs-border);
-  background: var(--cs-bg);
+  background: var(--cs-surface);
   color: var(--cs-muted);
 }
 .workspace.view-editor .md-toolbar .editor-tools {
@@ -4003,11 +4227,12 @@ label.button {
   padding: 0 5px;
   gap: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: 5px;
   background: transparent;
   color: var(--cs-muted);
   font-size: 12px;
   white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease;
 }
 .workspace.view-editor .md-toolbar .editor-tools button:hover,
 .workspace.view-editor .md-toolbar .editor-tools .file-tool:hover,
@@ -4026,41 +4251,19 @@ label.button {
   color: transparent;
   font-size: 1px;
 }
-.workspace.view-editor .md-toolbar .editor-mode-switch {
-  flex: none;
-  padding: 2px;
-  border: 1px solid var(--cs-border);
-  border-radius: 4px;
-  background: var(--cs-bg);
-}
-.workspace.view-editor .md-toolbar .editor-mode-switch button {
-  min-height: 24px;
-  padding: 2px 8px;
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--cs-muted);
-  font-size: 12px;
-  white-space: nowrap;
-}
-.workspace.view-editor .md-toolbar .editor-mode-switch button[aria-pressed="true"] {
-  background: var(--cs-accent-soft);
-  color: var(--cs-accent);
-  box-shadow: none;
-}
 .workspace.view-editor .md-source,
 .workspace.view-editor .source-pane .md-source,
 .workspace.view-editor .md-editor .md-source {
   flex: 1;
   min-height: 0;
   height: auto;
-  padding: 24px 12px;
+  padding: 28px 12px;
   border: 0;
-  background: var(--cs-bg);
+  background: transparent;
   color: var(--cs-ink);
   box-shadow: none;
   resize: none;
-  font: 14px/1.9 var(--mono);
+  font: 14px/1.95 var(--mono);
 }
 .workspace.view-editor .md-source:hover,
 .workspace.view-editor .md-source:focus {
@@ -4073,9 +4276,9 @@ label.button {
 .workspace.view-editor .md-statusbar {
   flex: none;
   gap: 14px;
-  padding: 6px 12px;
+  padding: 7px 14px;
   border: 0;
-  border-top: 1px solid var(--cs-border);
+  border-top: 1px solid var(--cs-border-soft);
   background: var(--cs-toolbar);
   color: var(--cs-muted);
   font-size: 11px;
@@ -4113,33 +4316,56 @@ label.button {
 }
 .workspace.view-editor .properties-grid,
 .workspace.view-editor .attached-resources {
-  background: var(--cs-bg);
+  background: var(--cs-surface);
   border-color: var(--cs-border);
-}
-.workspace.view-editor .canvas-mode-toolbar {
-  align-items: center;
-  height: 42px;
-  padding: 0 12px;
-  border-top: 0;
-}
-.workspace.view-editor .canvas-mode-toolbar .editor-tools {
-  width: 100%;
-  padding-left: 0;
-  border-left: 0;
 }
 @media (max-width: 720px) {
   .workspace.view-editor .editor-heading {
-    padding: 0 12px;
-    gap: 8px;
+    padding: 0 10px;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+  .workspace.view-editor .editor-heading .text-link {
+    flex: none;
+    white-space: nowrap;
+  }
+  .workspace.view-editor .editor-heading .editor-save-state {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+  }
+  .workspace.view-editor .editor-heading .actions {
+    flex: none;
+    gap: 4px;
+  }
+  .workspace.view-editor .editor-heading .button {
+    padding: 4px 8px;
+  }
+  .workspace.view-editor .editor-heading .button.editor-save {
+    padding: 4px 11px;
   }
   .workspace.view-editor .editor-heading .hide-small {
     display: none;
   }
+  .workspace.view-editor .editor-title {
+    padding: 20px 12px 14px;
+  }
   .workspace.view-editor .editor-title > input {
     font-size: 22px;
   }
+  .workspace.view-editor .editor-canvas {
+    width: calc(100% - 24px);
+    margin-bottom: 12px;
+  }
   .workspace.view-editor .editor-footer-note {
     display: none;
+  }
+  .workspace.view-editor .md-toolbar .editor-tools {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
   }
   .workspace.view-editor .md-source,
   .workspace.view-editor .source-pane .md-source,

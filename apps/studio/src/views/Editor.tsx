@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   Save,
@@ -9,11 +9,12 @@ import {
   Trash2,
   Paperclip,
   BookOpen,
-  PanelsTopLeft,
   FileCode2,
   Network,
   Feather,
   SlidersHorizontal,
+  Palette,
+  Check,
 } from "lucide-react";
 import type { ContentDocument, ViewProps } from "../types";
 import AiAssistPanel from "../components/AiAssistPanel";
@@ -30,7 +31,15 @@ import {
   downloadBlob,
   download,
 } from "../api";
-const BlockCanvas = lazy(() => import("../components/BlockCanvas"));
+const BACKGROUNDS = [
+  { id: "mist", label: "山岚", swatch: "linear-gradient(135deg,#e8f1f2,#cfdfe3)" },
+  { id: "paper", label: "素白", swatch: "#ffffff" },
+  { id: "warm", label: "宣纸", swatch: "linear-gradient(135deg,#f8f0e1,#eadbc2)" },
+  { id: "sage", label: "护眼", swatch: "linear-gradient(135deg,#eef4ea,#dce8d6)" },
+  { id: "night", label: "夜读", swatch: "linear-gradient(135deg,#2b323b,#171b21)" },
+] as const;
+type BackgroundId = (typeof BACKGROUNDS)[number]["id"];
+const BACKGROUND_KEY = "wkn-editor-background";
 type Draft = Omit<
   ContentDocument,
   "id" | "createdAt" | "updatedAt" | "version" | "schemaVersion"
@@ -121,7 +130,17 @@ export default function Editor({
   const [dirty, setLocalDirty] = useState(!initial?.id);
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState("overview");
-  const [canvasMode, setCanvasMode] = useState(false);
+  const [background, setBackground] = useState<BackgroundId>(() => {
+    try {
+      const stored = localStorage.getItem(BACKGROUND_KEY);
+      if (BACKGROUNDS.some((item) => item.id === stored))
+        return stored as BackgroundId;
+    } catch {
+      // 隐私模式下忽略本地存储读取失败。
+    }
+    return "mist";
+  });
+  const [backgroundOpen, setBackgroundOpen] = useState(false);
   const [revisions, setRevisions] = useState<ContentDocument[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [properties, setProperties] = useState(false);
@@ -174,9 +193,6 @@ export default function Editor({
     saving,
   });
   const attached = state.assets.filter((a) => doc.assetIds.includes(a.id));
-  // LaTeX 稿件只走源码，不提供 Markdown 组件画布。
-  const hasCanvas =
-    doc.format !== "latex" && (doc.kind === "article" || doc.kind === "note");
   const isLatex = doc.format === "latex";
   // 论文分层笔记写在 metadata 的对应层里，其余情况直接改正文。
   const isLayerNote = !isLatex && doc.kind === "paper" && tab !== "body";
@@ -313,24 +329,6 @@ export default function Editor({
           <History size={15} />
         </button>
       </div>
-      {hasCanvas && (
-        <div className="editor-mode-switch" aria-label="写作方式">
-          <button
-            aria-pressed={!canvasMode}
-            onClick={() => setCanvasMode(false)}
-          >
-            <FileCode2 size={14} />
-            Markdown 源码
-          </button>
-          <button
-            aria-pressed={canvasMode}
-            onClick={() => setCanvasMode(true)}
-          >
-            <PanelsTopLeft size={14} />
-            组件画布
-          </button>
-        </div>
-      )}
     </div>
   );
 
@@ -413,7 +411,7 @@ export default function Editor({
   );
 
   return (
-    <div className="editor-page">
+    <div className="editor-page" data-editor-bg={background}>
       <div className="editor-heading">
         <button className="text-link" onClick={onBack}>
           <ArrowLeft size={16} />
@@ -427,6 +425,47 @@ export default function Editor({
           {!dirty && !conflict && !saving && ` · v${doc.version || 1}`}
         </div>
         <div className="actions">
+          <div className="editor-bg-picker">
+            <button
+              type="button"
+              className="icon-button editor-bg-trigger"
+              aria-label="切换背景"
+              aria-expanded={backgroundOpen}
+              title="切换编辑背景"
+              onClick={() => setBackgroundOpen((open) => !open)}
+            >
+              <Palette size={16} />
+            </button>
+            {backgroundOpen && (
+              <div className="editor-bg-menu" role="menu" aria-label="编辑背景">
+                {BACKGROUNDS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={background === item.id}
+                    className={background === item.id ? "is-active" : ""}
+                    onClick={() => {
+                      setBackground(item.id);
+                      setBackgroundOpen(false);
+                      try {
+                        localStorage.setItem(BACKGROUND_KEY, item.id);
+                      } catch {
+                        // 隐私模式下忽略本地存储写入失败。
+                      }
+                    }}
+                  >
+                    <span
+                      className="bg-swatch"
+                      style={{ background: item.swatch }}
+                    />
+                    <span>{item.label}</span>
+                    {background === item.id && <Check size={13} />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <Button
             secondary
             onClick={() => {
@@ -673,47 +712,29 @@ export default function Editor({
         </div>
       )}
       <div className="editor-canvas">
-        {hasCanvas && canvasMode ? (
-          <>
-            <div
-              className="md-toolbar canvas-mode-toolbar"
-              role="toolbar"
-              aria-label="编辑工具"
-            >
-              {utilityActions}
-            </div>
-            <Suspense fallback={<p className="muted">正在铺开写作画布…</p>}>
-              <BlockCanvas
-                body={doc.body}
-                onChange={(body) => update({ body })}
-              />
-            </Suspense>
-          </>
-        ) : (
-          <section className="source-pane">
-            <MarkdownEditor
-              id="body-editor"
-              label={sourceLabel}
-              value={activeText}
-              onChange={setActiveText}
-              toolbar
-              formatToolbar={markdownToolbar}
-              toolbarExtra={utilityActions}
-              statusExtra={footerActions}
-              formatLabel={
-                isLatex ? "LaTeX" : doc.kind === "diagram" ? "Mermaid" : "Markdown"
-              }
-              onSave={() => void save()}
-              placeholder={
-                isLatex
-                  ? "\\section{引言}\n\n在这里写 LaTeX 源码。"
-                  : doc.kind === "paper"
-                    ? "研究问题是什么？方法如何组织？证据与局限在哪里？\n\n在这一层记录你的理解。"
-                    : "## 从这里开始\n\n写下你的第一句话。\n\n支持代码、表格和 $LaTeX$ 公式。"
-              }
-            />
-          </section>
-        )}
+        <section className="source-pane">
+          <MarkdownEditor
+            id="body-editor"
+            label={sourceLabel}
+            value={activeText}
+            onChange={setActiveText}
+            toolbar
+            formatToolbar={markdownToolbar}
+            toolbarExtra={utilityActions}
+            statusExtra={footerActions}
+            formatLabel={
+              isLatex ? "LaTeX" : doc.kind === "diagram" ? "Mermaid" : "Markdown"
+            }
+            onSave={() => void save()}
+            placeholder={
+              isLatex
+                ? "\\section{引言}\n\n在这里写 LaTeX 源码。"
+                : doc.kind === "paper"
+                  ? "研究问题是什么？方法如何组织？证据与局限在哪里？\n\n在这一层记录你的理解。"
+                  : "## 从这里开始\n\n写下你的第一句话。\n\n支持代码、表格和 $LaTeX$ 公式。"
+            }
+          />
+        </section>
       </div>
       {showHistory && (
         <Modal label="版本快照" onClose={() => setShowHistory(false)}>
