@@ -2,6 +2,8 @@ import matter from "gray-matter";
 import sanitizeHtml from "sanitize-html";
 import { marked } from "marked";
 import { createHash } from "node:crypto";
+import TurndownService from "turndown";
+import { gfm } from "turndown-plugin-gfm";
 
 export function validatePost(input) {
   if (!input || typeof input !== "object")
@@ -116,6 +118,36 @@ export function parseMarkdown(text, fallbackTitle = "") {
         : data.date,
     body: content,
   });
+}
+/**
+ * 把随笔的富文本 HTML 转成公开站点使用的 Markdown。
+ * 字体、字号、颜色、行距等只属于本地排版的样式会被丢弃，保留标题、强调、列表、引用、链接与图片。
+ */
+export function htmlToMarkdown(html) {
+  const source = String(html || "");
+  if (!source.trim()) return "";
+  const turndown = new TurndownService({
+    headingStyle: "atx",
+    codeBlockStyle: "fenced",
+    bulletListMarker: "-",
+    emDelimiter: "*",
+    strongDelimiter: "**",
+    hr: "---",
+  });
+  turndown.use(gfm);
+  turndown.addRule("rich-empty-block", {
+    filter: (node) =>
+      /^(P|DIV|H[1-6]|BLOCKQUOTE|LI)$/i.test(node.nodeName) &&
+      !node.textContent.trim() &&
+      !node.querySelector("img,hr"),
+    replacement: () => "",
+  });
+  return turndown
+    .turndown(source)
+    .replace(/\u00a0/g, " ")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 export function renderMarkdown(markdown) {
   return sanitizeHtml(marked.parse(String(markdown || ""), { async: false }), {

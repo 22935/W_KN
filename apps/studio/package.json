@@ -15,6 +15,7 @@
     "@yanshan/content": "*",
     "katex": "^0.16.27",
     "lucide-react": "^0.468.0",
+    "marked": "^16.4.0",
     "mermaid": "^11.4.0",
     "pdfjs-dist": "5.7.284",
     "react": "^19.0.0",

@@ -11,6 +11,7 @@ import {
 import type { ViewProps, Task } from "../types";
 import { Header, Button, Empty } from "../components/Shared";
 import { api, errorText, downloadBlob } from "../api";
+import { htmlToPlainText } from "../lib/rich-text.mjs";
 const blank = {
   title: "",
   action: "polish" as Task["action"],
@@ -126,7 +127,10 @@ export default function AI({
                   ...task,
                   documentId: doc?.id || null,
                   inputVersion: doc?.version || null,
-                  input: doc?.body || "",
+                  input:
+                    doc?.format === "html"
+                      ? htmlToPlainText(doc.body)
+                      : doc?.body || "",
                   title: task.title || doc?.title || "",
                 });
               }}

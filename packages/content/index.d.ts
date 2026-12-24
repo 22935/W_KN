@@ -60,7 +60,14 @@ export interface PaperReaderState {
   bookmarks: PaperBookmark[];
   annotations: PaperAnnotation[];
 }
+export interface RichTypography {
+  font?: "sans" | "serif" | "kai" | "mono";
+  size?: number;
+  lineHeight?: number;
+  width?: "normal" | "wide";
+}
 export interface DocumentMetadata {
+  typography?: RichTypography;
   date?: string;
   category?: string;
   source?: string;
@@ -83,7 +90,7 @@ export interface ContentDocument {
   title: string;
   kind: DocumentKind;
   body: string;
-  format: "markdown" | "mermaid" | "latex";
+  format: "markdown" | "mermaid" | "latex" | "html";
   description: string;
   tags: string[];
   status: "draft" | "ready" | "archived";

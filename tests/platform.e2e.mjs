@@ -206,10 +206,16 @@ test(
         .fill(
           '## 可理解的公式\n\n$x^2 + y^2 = z^2$\n\n```python\nprint("hello")\n```',
         );
+      await page.locator(".csdn-preview-pane .preview .katex").waitFor();
       assert.equal(
-        await page.locator(".preview-pane").count(),
+        await page.getByRole("button", { name: "组件画布", exact: true }).count(),
         0,
-        "编辑区不显示预览分栏",
+        "编辑区不提供写作方式切换",
+      );
+      assert.equal(
+        await page.locator(".csdn-brand-mark").innerText(),
+        "CSDN",
+        "技术博客使用 CSDN 风格工作区",
       );
       await page.getByRole("button", { name: "保存", exact: true }).click();
       await page.getByText("已保存 · v1", { exact: true }).waitFor();
@@ -278,6 +284,37 @@ test(
       await page.getByRole("button", { name: "加粗", exact: true }).click();
       assert.match(await editor.inputValue(), /\*\*加粗\*\*/);
       await editor.fill(source);
+      await page
+        .locator(".csdn-preview-pane .preview h2")
+        .getByText("研究问题", { exact: true })
+        .waitFor();
+      await page.getByLabel("添加文章标签", { exact: true }).fill("验收标签");
+      await page.keyboard.press("Enter");
+      await page.locator(".csdn-tag").getByText("验收标签").waitFor();
+      await page.getByRole("button", { name: "切换预览", exact: true }).click();
+      assert.equal(
+        await page.locator(".csdn-preview-pane").count(),
+        0,
+        "预览可以收起",
+      );
+      await page.getByRole("button", { name: "切换预览", exact: true }).click();
+      await page.locator(".csdn-preview-pane").waitFor();
+      const sourceBefore = await page
+        .locator(".csdn-canvas .source-pane")
+        .evaluate((el) => el.getBoundingClientRect().width);
+      const splitter = await page.locator(".csdn-splitter").boundingBox();
+      await page.mouse.move(splitter.x + splitter.width / 2, splitter.y + 140);
+      await page.mouse.down();
+      await page.mouse.move(
+        splitter.x + splitter.width / 2 + 110,
+        splitter.y + 140,
+        { steps: 6 },
+      );
+      await page.mouse.up();
+      const sourceAfter = await page
+        .locator(".csdn-canvas .source-pane")
+        .evaluate((el) => el.getBoundingClientRect().width);
+      assert.ok(sourceAfter > sourceBefore + 60, "拖动分隔条可以加宽编辑区");
       assert.equal(
         await page.locator(".md-toolbar").evaluate(
           (el) => el.scrollWidth > el.clientWidth,
@@ -315,6 +352,7 @@ test(
       await nav("内容库");
       await page.getByRole("button", { name: /格式工具栏验收/ }).click();
       assert.equal(await editor.inputValue(), source);
+      await page.locator(".csdn-tag").getByText("验收标签").waitFor();
       assert.equal(
         await page.locator(".editor-page").getAttribute("data-editor-bg"),
         "warm",
@@ -342,6 +380,113 @@ test(
       await page.screenshot({
         path: join(project, "test-results/yanshan-canvas-mobile.png"),
         fullPage: true,
+      });
+      await page.setViewportSize({ width: 1440, height: 1000 });
+    });
+    await t.test("随笔富文本排版：加粗、字体字号、排版设置与保存重开", async () => {
+      await nav("首页");
+      await page.locator(".new-content-button").click();
+      await page
+        .getByRole("dialog", { name: "新建内容", exact: true })
+        .getByRole("button", { name: /^随笔/ })
+        .click();
+      await page.getByLabel("文档标题", { exact: true }).fill("富文本排版验收");
+      const surface = page.getByRole("textbox", {
+        name: "随笔正文",
+        exact: true,
+      });
+      await surface.click();
+      await page.keyboard.type("第一段：记录一个想法。");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("第二段：慢慢展开。");
+      assert.equal(
+        await surface.innerHTML(),
+        "<p>第一段：记录一个想法。</p><p>第二段：慢慢展开。</p>",
+      );
+      await page.keyboard.press("Control+a");
+      await page.getByRole("button", { name: "加粗", exact: true }).click();
+      assert.equal(
+        await surface.locator("p > b").count(),
+        2,
+        "跨段落选区加粗后每个段落各自包一层",
+      );
+      await page.keyboard.press("Control+a");
+      await page.getByLabel("字体", { exact: true }).selectOption("kai");
+      await page.keyboard.press("Control+a");
+      await page.getByLabel("字号", { exact: true }).selectOption("18");
+      const formatted = await surface.innerHTML();
+      assert.match(formatted, /font-family:/);
+      assert.match(formatted, /font-size:\s*18px/);
+      await page.getByRole("button", { name: "排版", exact: true }).click();
+      await page.getByLabel("正文字体", { exact: true }).selectOption("serif");
+      await page.getByLabel("正文字号", { exact: true }).selectOption("17");
+      await page.getByLabel("行距", { exact: true }).selectOption("2.1");
+      await page.getByLabel("页宽", { exact: true }).selectOption("wide");
+      await page.getByRole("button", { name: "排版", exact: true }).click();
+      assert.equal(await surface.getAttribute("data-font"), "serif");
+      assert.equal(await surface.getAttribute("data-size"), "17");
+      assert.equal(await surface.getAttribute("data-line-height"), "2.1");
+      assert.equal(
+        await page.locator(".rich-paper").getAttribute("data-width"),
+        "wide",
+      );
+      assert.equal(
+        await page.locator(".csdn-preview-pane").count(),
+        0,
+        "随笔只输出文字，不显示分栏预览",
+      );
+      assert.equal(
+        await page.locator(".rich-toolbar").evaluate(
+          (el) => el.scrollWidth > el.clientWidth,
+        ),
+        false,
+        "随笔工具栏不出现横向滚动条",
+      );
+      await page.getByRole("button", { name: "保存", exact: true }).click();
+      await page.getByText("已保存 · v1", { exact: true }).waitFor();
+      await page.screenshot({
+        path: join(project, "test-results/yanshan-rich-note.png"),
+      });
+      await nav("内容库");
+      await page.getByRole("button", { name: /富文本排版验收/ }).click();
+      const reopened = page.getByRole("textbox", {
+        name: "随笔正文",
+        exact: true,
+      });
+      const restored = await reopened.innerHTML();
+      assert.match(restored, /第一段：记录一个想法。/);
+      assert.match(restored, /<b[^>]*>/);
+      assert.match(restored, /font-family:/);
+      assert.match(restored, /font-size:\s*18px/);
+      assert.equal(await reopened.getAttribute("data-font"), "serif");
+      assert.equal(await reopened.getAttribute("data-size"), "17");
+      assert.equal(await reopened.getAttribute("data-line-height"), "2.1");
+      assert.equal(
+        await page.locator(".rich-paper").getAttribute("data-width"),
+        "wide",
+        "排版设置随文档保存并在重开后恢复",
+      );
+      await page.setViewportSize({ width: 375, height: 812 });
+      assert.equal(
+        await page.locator(".sidebar").count(),
+        0,
+        "随笔编辑区隐藏侧栏导航",
+      );
+      assert.equal(
+        await page.locator(".rich-toolbar").evaluate(
+          (el) => el.scrollWidth > el.clientWidth,
+        ),
+        false,
+        "移动端随笔工具栏不出现横向滚动条",
+      );
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth,
+        ),
+        false,
+      );
+      await page.screenshot({
+        path: join(project, "test-results/yanshan-rich-note-mobile.png"),
       });
       await page.setViewportSize({ width: 1440, height: 1000 });
     });

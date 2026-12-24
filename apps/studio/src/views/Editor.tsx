@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import {
   ArrowLeft,
   Save,
@@ -15,14 +16,29 @@ import {
   SlidersHorizontal,
   Palette,
   Check,
+  Eye,
+  EyeOff,
+  X,
 } from "lucide-react";
+import { marked } from "marked";
 import type { ContentDocument, ViewProps } from "../types";
 import AiAssistPanel from "../components/AiAssistPanel";
 import { kindLabels } from "../types";
 import { saveAxis } from "../lib/status.mjs";
 import { insertBlock } from "../lib/markdown-edit.mjs";
+import {
+  TYPOGRAPHY_WIDTHS,
+  buildRichExport,
+  htmlToPlainText,
+  looksLikeHtml,
+  normalizeTypography,
+  richHtmlToMarkdown,
+  sanitizeRichHtml,
+} from "../lib/rich-text.mjs";
 import { Button, Modal } from "../components/Shared";
 import MarkdownEditor from "../components/MarkdownEditor";
+import MarkdownPreview from "../components/MarkdownPreview";
+import RichTextEditor from "../components/RichTextEditor";
 import {
   api,
   ApiError,
@@ -79,7 +95,11 @@ const LATEX_TEMPLATE = `\\documentclass{article}
 
 const blank = (
   kind: ContentDocument["kind"],
-  format: ContentDocument["format"] = kind === "diagram" ? "mermaid" : "markdown",
+  format: ContentDocument["format"] = kind === "diagram"
+    ? "mermaid"
+    : kind === "note"
+      ? "html"
+      : "markdown",
 ): Draft => ({
   title: "",
   body:
@@ -100,6 +120,17 @@ const blank = (
     category: "技术探索",
   },
 });
+
+/** 随笔使用富文本 HTML；早期以 Markdown 保存的随笔或模板正文在打开时一次性转换。 */
+const prepareDraft = (draft: Draft): Draft => {
+  if (draft.kind !== "note") return draft;
+  const source = draft.body.trim();
+  if (!source) return { ...draft, format: "html", body: "" };
+  const body = looksLikeHtml(source)
+    ? sanitizeRichHtml(source)
+    : (marked.parse(source, { async: false }) as string);
+  return { ...draft, format: "html", body };
+};
 export default function Editor({
   state,
   reload,
@@ -120,16 +151,37 @@ export default function Editor({
   onBack: () => void;
   backLabel?: string;
 }) {
-  const [doc, setDoc] = useState<Draft>(
-    () =>
+  const [doc, setDoc] = useState<Draft>(() =>
+    prepareDraft(
       initial || {
         ...blank(kind, format),
         ...(initialBody ? { body: initialBody } : {}),
       },
+    ),
   );
   const [dirty, setLocalDirty] = useState(!initial?.id);
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState("overview");
+  const [tagDraft, setTagDraft] = useState("");
+  const canvasRef = useRef<HTMLDivElement>(null);
+  // CSDN 分栏：预览开关与左右比例可调，偏好记在本地。
+  const [previewOpen, setPreviewOpen] = useState(() => {
+    try {
+      if (localStorage.getItem("wkn-csdn-preview") === "off") return false;
+    } catch {
+      // 隐私模式下忽略本地存储读取失败。
+    }
+    return true;
+  });
+  const [split, setSplit] = useState(() => {
+    try {
+      const stored = Number(localStorage.getItem("wkn-csdn-split"));
+      if (Number.isFinite(stored) && stored >= 30 && stored <= 70) return stored;
+    } catch {
+      // 隐私模式下忽略本地存储读取失败。
+    }
+    return 50;
+  });
   const [background, setBackground] = useState<BackgroundId>(() => {
     try {
       const stored = localStorage.getItem(BACKGROUND_KEY);
@@ -194,6 +246,52 @@ export default function Editor({
   });
   const attached = state.assets.filter((a) => doc.assetIds.includes(a.id));
   const isLatex = doc.format === "latex";
+  // 三类编辑体验：随笔用所见即所得富文本，技术博客复刻 CSDN 分栏 Markdown，论文与图解保留源码。
+  const isRichNote = doc.kind === "note" && !isLatex;
+  const isCsdn =
+    doc.kind === "article" && doc.format === "markdown" && !isLatex;
+  const typography = normalizeTypography(doc.metadata.typography);
+  const setTypography = (next: ContentDocument["metadata"]["typography"]) => {
+    setDoc((old) => ({
+      ...old,
+      metadata: { ...old.metadata, typography: next },
+    }));
+    setLocalDirty(true);
+  };
+  const togglePreview = () => {
+    setPreviewOpen((open) => {
+      const next = !open;
+      try {
+        localStorage.setItem("wkn-csdn-preview", next ? "on" : "off");
+      } catch {
+        // 隐私模式下忽略本地存储写入失败。
+      }
+      return next;
+    });
+  };
+  const startSplitDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    event.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    let current = split;
+    const move = (pointer: PointerEvent) => {
+      const ratio = ((pointer.clientX - rect.left) / rect.width) * 100;
+      current = Math.min(70, Math.max(30, Math.round(ratio)));
+      setSplit(current);
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      try {
+        localStorage.setItem("wkn-csdn-split", String(current));
+      } catch {
+        // 隐私模式下忽略本地存储写入失败。
+      }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+  };
   // 论文分层笔记写在 metadata 的对应层里，其余情况直接改正文。
   const isLayerNote = !isLatex && doc.kind === "paper" && tab !== "body";
   const activeText = isLayerNote
@@ -211,13 +309,15 @@ export default function Editor({
   const attach = async (file: File) => {
     try {
       const asset = await upload(file);
-      // 图片直接以 Markdown 图片语法追加，insertBlock 保证与上文之间留空行。
+      // 图片追加到正文末尾：随笔写入富文本图片段落，Markdown 用 insertBlock 保证留出空行。
       const image = asset.mime.startsWith("image/")
-        ? insertBlock(
-            doc.body,
-            { start: doc.body.length, end: doc.body.length },
-            `![${asset.name.replace(/[[\]]/g, "")}](/api/v1/assets/${asset.id}/file)`,
-          ).text
+        ? isRichNote
+          ? `${doc.body}<p><img src="/api/v1/assets/${asset.id}/file" alt="${asset.name.replace(/["&<>]/g, "")}"></p>`
+          : insertBlock(
+              doc.body,
+              { start: doc.body.length, end: doc.body.length },
+              `![${asset.name.replace(/[[\]]/g, "")}](/api/v1/assets/${asset.id}/file)`,
+            ).text
         : doc.body;
       update({
         assetIds: [...new Set([...doc.assetIds, asset.id])],
@@ -232,7 +332,22 @@ export default function Editor({
 
   // 次要功能收进工具栏右侧的紧凑图标，不单独占用一整行。
   const utilityActions = (
-    <div className="editor-tools">
+    <>
+      {isCsdn && (
+        <button
+          type="button"
+          className="md-tool csdn-preview-toggle"
+          aria-label="切换预览"
+          aria-pressed={previewOpen}
+          title={previewOpen ? "收起实时预览" : "展开实时预览"}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={togglePreview}
+        >
+          {previewOpen ? <Eye size={15} /> : <EyeOff size={15} />}
+          <span>预览</span>
+        </button>
+      )}
+      <div className="editor-tools">
       <div className="tool-group">
         <button
           onClick={() => setProperties(!properties)}
@@ -254,7 +369,7 @@ export default function Editor({
             }}
           />
         </label>
-        {!isLatex && (
+        {!isLatex && !isRichNote && (
           <button
             onClick={() => {
               const snippet =
@@ -289,12 +404,19 @@ export default function Editor({
                   (t) => t.id === e.target.value,
                 );
                 if (!template) return;
-                const at = { start: doc.body.length, end: doc.body.length };
-                update({
-                  body: doc.body
-                    ? insertBlock(doc.body, at, template.body).text
-                    : template.body,
-                });
+                if (isRichNote) {
+                  const html = marked.parse(template.body, {
+                    async: false,
+                  }) as string;
+                  update({ body: doc.body ? doc.body + html : html });
+                } else {
+                  const at = { start: doc.body.length, end: doc.body.length };
+                  update({
+                    body: doc.body
+                      ? insertBlock(doc.body, at, template.body).text
+                      : template.body,
+                  });
+                }
                 notify(`已插入模板：${template.title}`);
               }}
             >
@@ -329,8 +451,56 @@ export default function Editor({
           <History size={15} />
         </button>
       </div>
-    </div>
+      </div>
+    </>
   );
+
+  const canPublish = ["article", "note"].includes(doc.kind);
+  const publish = async () => {
+    if (!confirm("将当前版本写入博客公开目录？提交推送后会对外可见。")) return;
+    const saved = await save();
+    if (!saved) return;
+    try {
+      const result = await api<{ message: string }>(
+        `/v1/documents/${saved.id}/publish`,
+        "POST",
+        { expectedVersion: saved.version },
+      );
+      setDoc(await api<ContentDocument>(`/v1/documents/${saved.id}`));
+      await reload();
+      notify(result.message);
+    } catch (e) {
+      notify(errorText(e));
+    }
+  };
+  const exportCurrent = () => {
+    const name = doc.title || "未命名";
+    if (isRichNote) {
+      // 随笔导出为带排版样式的独立 HTML，完整保留字体、字号、行距与页宽。
+      downloadBlob(
+        new Blob(
+          [buildRichExport({ title: name, html: doc.body, typography })],
+          { type: "text/html;charset=utf-8" },
+        ),
+        `${name}.html`,
+      );
+      return;
+    }
+    downloadBlob(
+      new Blob([doc.body], { type: "text/plain;charset=utf-8" }),
+      `${name}.${
+        doc.format === "latex" ? "tex" : doc.kind === "diagram" ? "mmd" : "md"
+      }`,
+    );
+  };
+  const addTag = (raw: string) => {
+    const value = raw.trim().replace(/\s+/g, " ").slice(0, 60);
+    setTagDraft("");
+    if (!value || doc.tags.includes(value) || doc.tags.length >= 20) return;
+    const tags = [...doc.tags, value];
+    update({ tags });
+    setTagsText(tags.join(", "));
+  };
 
   const footerActions = (
     <>
@@ -377,32 +547,8 @@ export default function Editor({
           </button>
         </>
       )}
-      {["article", "note"].includes(doc.kind) && (
-        <button
-          className="editor-footer-action"
-          onClick={async () => {
-            if (
-              !confirm("将当前版本写入博客公开目录？提交推送后会对外可见。")
-            )
-              return;
-            const saved = await save();
-            if (!saved) return;
-            try {
-              const result = await api<{ message: string }>(
-                `/v1/documents/${saved.id}/publish`,
-                "POST",
-                { expectedVersion: saved.version },
-              );
-              setDoc(
-                await api<ContentDocument>(`/v1/documents/${saved.id}`),
-              );
-              await reload();
-              notify(result.message);
-            } catch (e) {
-              notify(errorText(e));
-            }
-          }}
-        >
+      {canPublish && !isCsdn && (
+        <button className="editor-footer-action" onClick={() => void publish()}>
           <Send size={13} />
           写入公开目录
         </button>
@@ -411,12 +557,27 @@ export default function Editor({
   );
 
   return (
-    <div className="editor-page" data-editor-bg={background}>
+    <div
+      className="editor-page"
+      data-editor-bg={background}
+      data-editor-kind={isRichNote ? "note" : isCsdn ? "article" : "source"}
+      style={
+        isRichNote
+          ? ({ "--doc-width": TYPOGRAPHY_WIDTHS[typography.width] } as CSSProperties)
+          : undefined
+      }
+    >
       <div className="editor-heading">
         <button className="text-link" onClick={onBack}>
           <ArrowLeft size={16} />
           {backLabel}
         </button>
+        {isCsdn && (
+          <div className="csdn-brand" aria-hidden="true">
+            <span className="csdn-brand-mark">CSDN</span>
+            <span className="csdn-brand-title">创作中心 · 写文章</span>
+          </div>
+        )}
         <div className="editor-save-state">
           <span
             className={`status-dot ${saveState.tone === "danger" ? "unsaved" : ""}`}
@@ -466,21 +627,7 @@ export default function Editor({
               </div>
             )}
           </div>
-          <Button
-            secondary
-            onClick={() => {
-              downloadBlob(
-                new Blob([doc.body], { type: "text/plain;charset=utf-8" }),
-                `${doc.title || "未命名"}.${
-                  doc.format === "latex"
-                    ? "tex"
-                    : doc.kind === "diagram"
-                      ? "mmd"
-                      : "md"
-                }`,
-              );
-            }}
-          >
+          <Button secondary onClick={exportCurrent}>
             <Download size={15} />
             <span className="hide-small">导出</span>
           </Button>
@@ -493,6 +640,12 @@ export default function Editor({
             <Save size={15} />
             保存
           </Button>
+          {isCsdn && canPublish && (
+            <Button className="editor-publish" onClick={() => void publish()}>
+              <Send size={14} />
+              发布文章
+            </Button>
+          )}
         </div>
       </div>
       <div className="editor-title">
@@ -504,16 +657,67 @@ export default function Editor({
           value={doc.title}
           onChange={(e) => update({ title: e.target.value })}
           placeholder={
-            doc.kind === "paper" ? "请输入论文标题" : "请输入文章标题"
+            doc.kind === "paper"
+              ? "请输入论文标题"
+              : isRichNote
+                ? "输入随笔标题"
+                : "请输入文章标题（5～100个字）"
           }
           maxLength={200}
         />
       </div>
+      {isCsdn && (
+        <div className="csdn-meta-row">
+          <div className="csdn-tags" aria-label="文章标签">
+            {doc.tags.map((tag) => (
+              <span className="csdn-tag" key={tag}>
+                {tag}
+                <button
+                  type="button"
+                  aria-label={`移除标签 ${tag}`}
+                  onClick={() => {
+                    const tags = doc.tags.filter((item) => item !== tag);
+                    update({ tags });
+                    setTagsText(tags.join(", "));
+                  }}
+                >
+                  <X size={11} />
+                </button>
+              </span>
+            ))}
+            <input
+              className="csdn-tag-input"
+              aria-label="添加文章标签"
+              placeholder="添加文章标签，回车确认"
+              value={tagDraft}
+              onChange={(e) => setTagDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === "," || e.key === "，") {
+                  e.preventDefault();
+                  addTag(tagDraft);
+                } else if (
+                  e.key === "Backspace" &&
+                  !tagDraft &&
+                  doc.tags.length
+                ) {
+                  const tags = doc.tags.slice(0, -1);
+                  update({ tags });
+                  setTagsText(tags.join(", "));
+                }
+              }}
+              onBlur={() => addTag(tagDraft)}
+            />
+          </div>
+          <span className="csdn-title-count" aria-hidden="true">
+            {doc.title.length}/100
+          </span>
+        </div>
+      )}
       {aiOpen && (
         <AiAssistPanel
           documentId={doc.id ?? null}
           documentTitle={doc.title}
-          documentBody={doc.body}
+          documentBody={isRichNote ? htmlToPlainText(doc.body) : doc.body}
           templates={state.templates}
           notify={notify}
           reload={reload}
@@ -528,16 +732,27 @@ export default function Editor({
               value={doc.kind}
               onChange={(e) => {
                 const next = e.target.value as ContentDocument["kind"];
-                update({
-                  kind: next,
-                  // 保持用户已选的正文格式；仅在非 LaTeX 时按类型联动。
-                  format:
-                    doc.format === "latex"
-                      ? "latex"
-                      : next === "diagram"
-                        ? "mermaid"
-                        : "markdown",
-                });
+                if (doc.format === "latex") {
+                  update({ kind: next });
+                  return;
+                }
+                if (next === "diagram") {
+                  update({ kind: next, format: "mermaid" });
+                  return;
+                }
+                if (next === "note") {
+                  const body = looksLikeHtml(doc.body)
+                    ? doc.body
+                    : doc.body.trim()
+                      ? (marked.parse(doc.body, { async: false }) as string)
+                      : "";
+                  update({ kind: next, format: "html", body });
+                  return;
+                }
+                // 其余类型使用 Markdown：来自富文本随笔时先转回 Markdown 源码。
+                const body =
+                  doc.format === "html" ? richHtmlToMarkdown(doc.body) : doc.body;
+                update({ kind: next, format: "markdown", body });
               }}
             >
               {Object.entries(kindLabels).map(([key, label]) => (
@@ -711,30 +926,79 @@ export default function Editor({
           </div>
         </div>
       )}
-      <div className="editor-canvas">
+      <div
+        className={
+          "editor-canvas" +
+          (isRichNote ? " rich-canvas" : "") +
+          (isCsdn ? " csdn-canvas" : "") +
+          (isCsdn && previewOpen ? " is-split" : "")
+        }
+        ref={canvasRef}
+        style={
+          isCsdn
+            ? ({ "--csdn-split": `${split}%` } as CSSProperties)
+            : undefined
+        }
+      >
         <section className="source-pane">
-          <MarkdownEditor
-            id="body-editor"
-            label={sourceLabel}
-            value={activeText}
-            onChange={setActiveText}
-            toolbar
-            formatToolbar={markdownToolbar}
-            toolbarExtra={utilityActions}
-            statusExtra={footerActions}
-            formatLabel={
-              isLatex ? "LaTeX" : doc.kind === "diagram" ? "Mermaid" : "Markdown"
-            }
-            onSave={() => void save()}
-            placeholder={
-              isLatex
-                ? "\\section{引言}\n\n在这里写 LaTeX 源码。"
-                : doc.kind === "paper"
-                  ? "研究问题是什么？方法如何组织？证据与局限在哪里？\n\n在这一层记录你的理解。"
-                  : "## 从这里开始\n\n写下你的第一句话。\n\n支持代码、表格和 $LaTeX$ 公式。"
-            }
-          />
+          {isRichNote ? (
+            <RichTextEditor
+              id="body-editor"
+              label="随笔正文"
+              value={activeText}
+              onChange={setActiveText}
+              typography={doc.metadata.typography}
+              onTypographyChange={setTypography}
+              placeholder="从这里开始写。选中文字可改字体、字号与颜色，右上角「排版」调整整篇的字体、行距与页宽。"
+              onSave={() => void save()}
+              toolbarExtra={utilityActions}
+              statusExtra={footerActions}
+            />
+          ) : (
+            <MarkdownEditor
+              id="body-editor"
+              label={sourceLabel}
+              value={activeText}
+              onChange={setActiveText}
+              toolbar
+              formatToolbar={markdownToolbar}
+              toolbarExtra={utilityActions}
+              statusExtra={footerActions}
+              formatLabel={
+                isLatex
+                  ? "LaTeX"
+                  : doc.kind === "diagram"
+                    ? "Mermaid"
+                    : "Markdown"
+              }
+              onSave={() => void save()}
+              placeholder={
+                isLatex
+                  ? "\\section{引言}\n\n在这里写 LaTeX 源码。"
+                  : doc.kind === "paper"
+                    ? "研究问题是什么？方法如何组织？证据与局限在哪里？\n\n在这一层记录你的理解。"
+                    : isCsdn
+                      ? "开始编写 Markdown 正文，右侧会实时预览。"
+                      : "## 从这里开始\n\n写下你的第一句话。\n\n支持代码、表格和 $LaTeX$ 公式。"
+              }
+            />
+          )}
         </section>
+        {isCsdn && previewOpen && (
+          <>
+            <div
+              className="csdn-splitter"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="调整分栏宽度"
+              title="拖动调整编辑与预览宽度"
+              onPointerDown={startSplitDrag}
+            />
+            <section className="csdn-preview-pane" aria-label="实时预览">
+              <MarkdownPreview body={activeText} />
+            </section>
+          </>
+        )}
       </div>
       {showHistory && (
         <Modal label="版本快照" onClose={() => setShowHistory(false)}>

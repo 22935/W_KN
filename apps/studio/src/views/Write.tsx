@@ -9,9 +9,9 @@ const writeKinds = [
   {
     key: "note",
     kind: "note",
-    format: "markdown",
+    format: "html",
     title: "随笔",
-    text: "随手记录想法，慢慢整理成篇",
+    text: "纯文字写作，专注排版、格式与字体",
     icon: FileText,
   },
   {

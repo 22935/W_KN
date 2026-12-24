@@ -18,6 +18,7 @@ export {
   postMarkdown,
   parseMarkdown,
   renderMarkdown,
+  htmlToMarkdown,
   slugify,
   versionHash,
   isCsdnUrl,
@@ -30,7 +31,7 @@ export const documentSchema = z.object({
   title: z.string().trim().min(1, "请填写标题").max(200),
   kind: z.enum(kinds).default("article"),
   body: text.default(""),
-  format: z.enum(["markdown", "mermaid", "latex"]).default("markdown"),
+  format: z.enum(["markdown", "mermaid", "latex", "html"]).default("markdown"),
   description: z.string().max(500).default(""),
   tags: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
   status: z.enum(["draft", "ready", "archived"]).default("draft"),
@@ -52,6 +53,15 @@ export const documentSchema = z.object({
       structure: text.optional(),
       reading: text.optional(),
       reader: paperReaderSchema.optional(),
+      // 随笔的文档级排版，仅影响本地阅读与导出，不进入公开站点。
+      typography: z
+        .object({
+          font: z.enum(["sans", "serif", "kai", "mono"]).optional(),
+          size: z.number().min(12).max(30).optional(),
+          lineHeight: z.number().min(1.2).max(2.8).optional(),
+          width: z.enum(["normal", "wide"]).optional(),
+        })
+        .optional(),
     })
     .default({}),
 });

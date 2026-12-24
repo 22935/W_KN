@@ -1,4 +1,4 @@
-import { toLegacy } from "../../../packages/content/index.mjs";
+import { htmlToMarkdown, toLegacy } from "../../../packages/content/index.mjs";
 import {
   deletePublicPost,
   gitStatus,
@@ -18,7 +18,9 @@ export function mountPublish(router, { platform, root }) {
         throw failure("首阶段仅发布文章与笔记，图解和论文请先导出为文章");
       if (req.body.expectedVersion !== doc.version)
         throw failure("发布版本已变化，请重新核对", 409);
-      let body = doc.body;
+      // 随笔的正文是富文本 HTML：公开前转成站点可渲染的 Markdown，排版样式留在本地。
+      let body = doc.format === "html" ? htmlToMarkdown(doc.body) : doc.body;
+      if (!body.trim()) throw failure("正文不能为空", 400);
       for (const asset of platform.list("asset")) {
         const path = `/api/v1/assets/${asset.id}/file`;
         if (!body.includes(path)) continue;
