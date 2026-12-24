@@ -490,6 +490,7 @@ export default function App() {
           onClick={() => setMenu(false)}
         />
       )}
+      {view !== "editor" && (
       <aside ref={sidebarRef} className={"sidebar " + (menu ? "is-open" : "")}>
         <button
           className="sidebar-close icon-button"
@@ -572,11 +573,16 @@ export default function App() {
           </div>
         </div>
       </aside>
-      <div className={"workspace view-" + view} inert={menu || undefined}>
+      )}
+      <div
+        className={"workspace view-" + view + (view === "editor" ? " no-sidebar" : "")}
+        inert={menu || undefined}
+      >
         {(view === "overview" || view === "reader") && (
           <Landscape className="workspace-horizon" architectural />
         )}
-        <header className={"topbar" + (view === "write" ? " is-empty" : "")}>
+        {view !== "editor" && (
+        <header className={"topbar" + (view === "overview" ? "" : " is-empty")}>
           <button
             className="icon-button mobile-menu"
             aria-label="打开导航"
@@ -585,7 +591,7 @@ export default function App() {
           >
             <Menu size={22} />
           </button>
-          {view !== "write" && (
+          {view === "overview" && (
             <>
               <button
                 className="search-trigger"
@@ -634,6 +640,7 @@ export default function App() {
             </>
           )}
         </header>
+        )}
         {!connected && (
           <div className="connection-banner" role="alert">
             与本地工作台的连接已中断，未保存内容请先导出。

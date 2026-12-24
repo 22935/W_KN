@@ -15,11 +15,16 @@ if (process.env.YANSHAN_RESTORE)
     resolve(process.env.YANSHAN_RESTORE),
   );
 const platform = await openPlatform(join(root, ".local"));
-const token = randomBytes(32).toString("hex");
 const app = express();
 const devOrigin = process.env.YANSHAN_DEV_ORIGIN || "";
 if (devOrigin && !/^http:\/\/127\.0\.0\.1:\d+$/.test(devOrigin))
   throw new Error("开发来源仅接受明确的本机回环地址");
+// 热更新开发环境由启动器注入固定会话 token，避免 API 重启后前端掉线。
+// 仅在本机开发来源开启时生效，正式使用始终生成随机 token。
+const devToken = devOrigin ? process.env.YANSHAN_DEV_TOKEN || "" : "";
+if (devToken && !/^[a-f0-9]{64}$/.test(devToken))
+  throw new Error("YANSHAN_DEV_TOKEN 必须为 64 位十六进制字符串");
+const token = devToken || randomBytes(32).toString("hex");
 let port = Number(process.env.STUDIO_PORT ?? 4310);
 let host = `127.0.0.1:${port}`;
 let origin = `http://${host}`;

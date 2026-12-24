@@ -496,12 +496,12 @@ test(
         await page
           .getByRole("button", { name: "关闭提示", exact: true })
           .click();
-      await page.getByRole("button", { name: "切换主题", exact: true }).click();
+      await page.getByRole("button", { name: "切换深浅主题", exact: true }).click();
       await page.screenshot({
         path: join(project, "test-results/yanshan-paper-reader-dark.png"),
         fullPage: true,
       });
-      await page.getByRole("button", { name: "切换主题", exact: true }).click();
+      await page.getByRole("button", { name: "切换深浅主题", exact: true }).click();
       for (const width of [1440, 1024, 768, 375, 320]) {
         await page.setViewportSize({ width, height: 900 });
         await page.waitForTimeout(150);

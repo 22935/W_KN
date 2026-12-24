@@ -13,13 +13,15 @@ import {
   FileCode2,
   Network,
   Feather,
+  SlidersHorizontal,
 } from "lucide-react";
-import type { ContentDocument, ViewProps, Asset } from "../types";
+import type { ContentDocument, ViewProps } from "../types";
 import AiAssistPanel from "../components/AiAssistPanel";
 import { kindLabels } from "../types";
 import { saveAxis } from "../lib/status.mjs";
+import { insertBlock } from "../lib/markdown-edit.mjs";
 import { Button, Modal } from "../components/Shared";
-import MarkdownPreview from "../components/MarkdownPreview";
+import MarkdownEditor from "../components/MarkdownEditor";
 import {
   api,
   ApiError,
@@ -28,9 +30,7 @@ import {
   downloadBlob,
   download,
 } from "../api";
-const MermaidPreview = lazy(() => import("../components/MermaidPreview"));
 const BlockCanvas = lazy(() => import("../components/BlockCanvas"));
-const LatexPreview = lazy(() => import("../components/LatexPreview"));
 type Draft = Omit<
   ContentDocument,
   "id" | "createdAt" | "updatedAt" | "version" | "schemaVersion"
@@ -121,7 +121,6 @@ export default function Editor({
   const [dirty, setLocalDirty] = useState(!initial?.id);
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState("overview");
-  const [preview, setPreview] = useState(true);
   const [canvasMode, setCanvasMode] = useState(false);
   const [revisions, setRevisions] = useState<ContentDocument[]>([]);
   const [showHistory, setShowHistory] = useState(false);
@@ -136,8 +135,11 @@ export default function Editor({
     setDoc((old) => ({ ...old, ...value }));
     setLocalDirty(true);
   };
-  const meta = (key: string, value: string) =>
-    update({ metadata: { ...doc.metadata, [key]: value } });
+  // 用函数式更新，连续输入时不会读到过期的 metadata。
+  const meta = (key: string, value: string) => {
+    setDoc((old) => ({ ...old, metadata: { ...old.metadata, [key]: value } }));
+    setLocalDirty(true);
+  };
   async function save() {
     setSaving(true);
     try {
@@ -172,23 +174,38 @@ export default function Editor({
     saving,
   });
   const attached = state.assets.filter((a) => doc.assetIds.includes(a.id));
-  const pdf = attached.find((a) => a.mime === "application/pdf");
-  // LaTeX 稿件只走源码 + 排版预览，不提供 Markdown 组件画布。
+  // LaTeX 稿件只走源码，不提供 Markdown 组件画布。
   const hasCanvas =
     doc.format !== "latex" && (doc.kind === "article" || doc.kind === "note");
   const isLatex = doc.format === "latex";
+  // 论文分层笔记写在 metadata 的对应层里，其余情况直接改正文。
+  const isLayerNote = !isLatex && doc.kind === "paper" && tab !== "body";
+  const activeText = isLayerNote
+    ? String(doc.metadata[tab as keyof typeof doc.metadata] || "")
+    : doc.body;
+  const setActiveText = (value: string) =>
+    isLayerNote ? meta(tab, value) : update({ body: value });
+  const sourceLabel = isLatex
+    ? "LaTeX 源码"
+    : doc.kind === "paper"
+      ? "论文分层笔记"
+      : "正文源码";
+  // 只有 Markdown 正文使用格式工具栏；LaTeX 与 Mermaid 保持纯源码。
+  const markdownToolbar = !isLatex && doc.kind !== "diagram";
   const attach = async (file: File) => {
     try {
       const asset = await upload(file);
+      // 图片直接以 Markdown 图片语法追加，insertBlock 保证与上文之间留空行。
+      const image = asset.mime.startsWith("image/")
+        ? insertBlock(
+            doc.body,
+            { start: doc.body.length, end: doc.body.length },
+            `![${asset.name.replace(/[[\]]/g, "")}](/api/v1/assets/${asset.id}/file)`,
+          ).text
+        : doc.body;
       update({
         assetIds: [...new Set([...doc.assetIds, asset.id])],
-        ...(asset.mime.startsWith("image/")
-          ? {
-              body:
-                doc.body +
-                `\n\n![${asset.name.replace(/[\[\]]/g, "")}](/api/v1/assets/${asset.id}/file)\n`,
-            }
-          : {}),
+        body: image,
       });
       await reload();
       notify("资源已导入，请保存文档以保留关联");
@@ -196,6 +213,205 @@ export default function Editor({
       notify(errorText(e));
     }
   };
+
+  // 次要功能收进工具栏右侧的紧凑图标，不单独占用一整行。
+  const utilityActions = (
+    <div className="editor-tools">
+      <div className="tool-group">
+        <button
+          onClick={() => setProperties(!properties)}
+          aria-label="文档属性"
+          title="文档属性"
+          aria-expanded={properties}
+        >
+          <SlidersHorizontal size={15} />
+        </button>
+        <label className="file-tool" title="添加资源" aria-label="添加资源">
+          <ImagePlus size={15} />
+          <span className="sr-only">添加资源</span>
+          <input
+            type="file"
+            accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.drawio,.md"
+            onChange={(e) => {
+              if (e.target.files?.[0]) void attach(e.target.files[0]);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        {!isLatex && (
+          <button
+            onClick={() => {
+              const snippet =
+                "```mermaid\nflowchart LR\n  A[提出问题] --> B[建立模型]\n  B --> C[实验验证]\n  C --> D[形成理解]\n```";
+              const at = { start: doc.body.length, end: doc.body.length };
+              update({ body: insertBlock(doc.body, at, snippet).text });
+              notify("已插入图解源码");
+            }}
+            aria-label="插入图解"
+            title="插入图解"
+          >
+            <Network size={15} />
+          </button>
+        )}
+        <button
+          onClick={() => setAiOpen(!aiOpen)}
+          aria-label="写作辅助"
+          title="写作辅助"
+          aria-expanded={aiOpen}
+        >
+          <Feather size={15} />
+        </button>
+        {state.templates.some((t) => t.kind !== "prompt") && (
+          <label className="template-tool" title="插入模板">
+            <FileCode2 size={15} />
+            <span className="sr-only">插入模板</span>
+            <select
+              value=""
+              aria-label="插入模板"
+              onChange={(e) => {
+                const template = state.templates.find(
+                  (t) => t.id === e.target.value,
+                );
+                if (!template) return;
+                const at = { start: doc.body.length, end: doc.body.length };
+                update({
+                  body: doc.body
+                    ? insertBlock(doc.body, at, template.body).text
+                    : template.body,
+                });
+                notify(`已插入模板：${template.title}`);
+              }}
+            >
+              <option value="">选择模板…</option>
+              {state.templates
+                .filter((t) => t.kind !== "prompt")
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.title}
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
+        <button
+          disabled={!doc.id}
+          onClick={async () => {
+            try {
+              setRevisions(
+                await api<ContentDocument[]>(
+                  `/v1/documents/${doc.id}/snapshots`,
+                ),
+              );
+              setShowHistory(true);
+            } catch (e) {
+              notify(errorText(e));
+            }
+          }}
+          aria-label="版本"
+          title="版本快照"
+        >
+          <History size={15} />
+        </button>
+      </div>
+      {hasCanvas && (
+        <div className="editor-mode-switch" aria-label="写作方式">
+          <button
+            aria-pressed={!canvasMode}
+            onClick={() => setCanvasMode(false)}
+          >
+            <FileCode2 size={14} />
+            Markdown 源码
+          </button>
+          <button
+            aria-pressed={canvasMode}
+            onClick={() => setCanvasMode(true)}
+          >
+            <PanelsTopLeft size={14} />
+            组件画布
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  const footerActions = (
+    <>
+      <span className="editor-footer-note">内容保存在本机，不会自动公开</span>
+      {doc.id && (
+        <>
+          <button
+            className="editor-footer-action"
+            onClick={async () => {
+              if (dirty) {
+                notify("请先保存当前修改，再创建版本快照");
+                return;
+              }
+              try {
+                await api(`/v1/documents/${doc.id}/snapshots`, "POST", {});
+                notify("版本快照已保留");
+              } catch (e) {
+                notify(errorText(e));
+              }
+            }}
+          >
+            <History size={13} />
+            保留快照
+          </button>
+          <button
+            className="editor-footer-action danger"
+            aria-label="删除文档"
+            title="删除文档"
+            onClick={async () => {
+              if (!confirm("删除本地文档？已导出的公开文件会保留。"))
+                return;
+              try {
+                await api(`/v1/documents/${doc.id}`, "DELETE");
+                setDirty(false);
+                setLocalDirty(false);
+                await reload();
+                onBack();
+              } catch (e) {
+                notify(errorText(e));
+              }
+            }}
+          >
+            <Trash2 size={13} />
+          </button>
+        </>
+      )}
+      {["article", "note"].includes(doc.kind) && (
+        <button
+          className="editor-footer-action"
+          onClick={async () => {
+            if (
+              !confirm("将当前版本写入博客公开目录？提交推送后会对外可见。")
+            )
+              return;
+            const saved = await save();
+            if (!saved) return;
+            try {
+              const result = await api<{ message: string }>(
+                `/v1/documents/${saved.id}/publish`,
+                "POST",
+                { expectedVersion: saved.version },
+              );
+              setDoc(
+                await api<ContentDocument>(`/v1/documents/${saved.id}`),
+              );
+              await reload();
+              notify(result.message);
+            } catch (e) {
+              notify(errorText(e));
+            }
+          }}
+        >
+          <Send size={13} />
+          写入公开目录
+        </button>
+      )}
+    </>
+  );
+
   return (
     <div className="editor-page">
       <div className="editor-heading">
@@ -230,6 +446,7 @@ export default function Editor({
             <span className="hide-small">导出</span>
           </Button>
           <Button
+            className="editor-save"
             onClick={async () => {
               await save();
             }}
@@ -248,108 +465,10 @@ export default function Editor({
           value={doc.title}
           onChange={(e) => update({ title: e.target.value })}
           placeholder={
-            doc.kind === "paper" ? "输入论文标题" : "为这份思考，写一个名字"
+            doc.kind === "paper" ? "请输入论文标题" : "请输入文章标题"
           }
           maxLength={200}
         />
-        <label className="sr-only" htmlFor="document-description">
-          内容摘要
-        </label>
-      </div>
-      <div className="editor-tools">
-        <div className="tool-group">
-          <button
-            onClick={() => setProperties(!properties)}
-            aria-expanded={properties}
-          >
-            文档属性
-          </button>
-          <label className="file-tool">
-            <ImagePlus size={15} />
-            添加资源
-            <input
-              type="file"
-              accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.drawio,.md"
-              onChange={(e) => {
-                if (e.target.files?.[0]) void attach(e.target.files[0]);
-                e.target.value = "";
-              }}
-            />
-          </label>
-          {!isLatex && (
-            <button
-              onClick={() => {
-                // 绘图能力并入编辑器：向正文插入一段 Mermaid 图解源码。
-                const snippet =
-                  "\n\n```mermaid\nflowchart LR\n  A[提出问题] --> B[建立模型]\n  B --> C[实验验证]\n  C --> D[形成理解]\n```\n\n";
-                update({ body: doc.body + snippet });
-                notify("已插入图解，可在预览中查看");
-              }}
-            >
-              <Network size={15} />
-              插入图解
-            </button>
-          )}
-          <button
-            onClick={() => setAiOpen(!aiOpen)}
-            aria-expanded={aiOpen}
-          >
-            <Feather size={15} />
-            写作辅助
-          </button>
-          {state.templates.some((t) => t.kind !== "prompt") && (
-            <label className="template-tool">
-              <FileCode2 size={15} />
-              <span className="sr-only">插入模板</span>
-              <select
-                value=""
-                aria-label="插入模板"
-                onChange={(e) => {
-                  const template = state.templates.find(
-                    (t) => t.id === e.target.value,
-                  );
-                  if (!template) return;
-                  update({
-                    body: doc.body
-                      ? `${doc.body}\n\n${template.body}`
-                      : template.body,
-                  });
-                  notify(`已插入模板：${template.title}`);
-                }}
-              >
-                <option value="">选择模板…</option>
-                {state.templates
-                  .filter((t) => t.kind !== "prompt")
-                  .map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.title}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          )}
-          <button
-            disabled={!doc.id}
-            onClick={async () => {
-              try {
-                setRevisions(
-                  await api<ContentDocument[]>(
-                    `/v1/documents/${doc.id}/snapshots`,
-                  ),
-                );
-                setShowHistory(true);
-              } catch (e) {
-                notify(errorText(e));
-              }
-            }}
-          >
-            <History size={15} />
-            版本
-          </button>
-        </div>
-        <button onClick={() => setPreview(!preview)} aria-pressed={preview}>
-          {preview ? "收起预览" : "展开预览"}
-        </button>
       </div>
       {aiOpen && (
         <AiAssistPanel
@@ -553,80 +672,41 @@ export default function Editor({
           </div>
         </div>
       )}
-      {hasCanvas && (
-        <div className="editor-mode-switch" aria-label="写作方式">
-          <button
-            aria-pressed={!canvasMode}
-            onClick={() => setCanvasMode(false)}
-          >
-            <FileCode2 size={14} />
-            Markdown 源码
-          </button>
-          <button aria-pressed={canvasMode} onClick={() => setCanvasMode(true)}>
-            <PanelsTopLeft size={14} />
-            组件画布
-          </button>
-        </div>
-      )}
-      <div className={`editor-canvas ${preview ? "split" : ""}`}>
+      <div className="editor-canvas">
         {hasCanvas && canvasMode ? (
-          <Suspense fallback={<p className="muted">正在铺开写作画布…</p>}>
-            <BlockCanvas
-              body={doc.body}
-              onChange={(body) => update({ body })}
-            />
-          </Suspense>
+          <>
+            <div
+              className="md-toolbar canvas-mode-toolbar"
+              role="toolbar"
+              aria-label="编辑工具"
+            >
+              {utilityActions}
+            </div>
+            <Suspense fallback={<p className="muted">正在铺开写作画布…</p>}>
+              <BlockCanvas
+                body={doc.body}
+                onChange={(body) => update({ body })}
+              />
+            </Suspense>
+          </>
         ) : (
           <section className="source-pane">
-            <div className="pane-label">
-              <span>
-                {isLatex
-                  ? "LATEX SOURCE"
-                  : doc.kind === "diagram"
-                    ? "MERMAID SOURCE"
-                    : doc.kind === "paper" && tab !== "body"
-                      ? "READING NOTES · " + tab.toUpperCase()
-                      : "MARKDOWN"}
-              </span>
-              <span>
-                {
-                  (isLatex
-                    ? doc.body
-                    : doc.kind === "paper" && tab !== "body"
-                      ? String(
-                          doc.metadata[tab as keyof typeof doc.metadata] || "",
-                        )
-                      : doc.body
-                  ).length
-                }{" "}
-                字符
-              </span>
-            </div>
-            <label className="sr-only" htmlFor="body-editor">
-              {isLatex
-                ? "LaTeX 源码"
-                : doc.kind === "paper"
-                  ? "论文分层笔记"
-                  : "正文源码"}
-            </label>
-            <textarea
+            <MarkdownEditor
               id="body-editor"
-              spellCheck={false}
-              value={
-                isLatex
-                  ? doc.body
-                  : doc.kind === "paper" && tab !== "body"
-                    ? String(doc.metadata[tab as keyof typeof doc.metadata] || "")
-                    : doc.body
+              label={sourceLabel}
+              value={activeText}
+              onChange={setActiveText}
+              toolbar
+              formatToolbar={markdownToolbar}
+              toolbarExtra={utilityActions}
+              statusExtra={footerActions}
+              formatLabel={
+                isLatex ? "LaTeX" : doc.kind === "diagram" ? "Mermaid" : "Markdown"
               }
-              onChange={(e) =>
-                !isLatex && doc.kind === "paper" && tab !== "body"
-                  ? meta(tab, e.target.value)
-                  : update({ body: e.target.value })
-              }
+              onSave={() => void save()}
               placeholder={
                 isLatex
-                  ? "\\section{引言}\n\n在这里写 LaTeX 源码，右侧实时预览排版。"
+                  ? "\\section{引言}\n\n在这里写 LaTeX 源码。"
                   : doc.kind === "paper"
                     ? "研究问题是什么？方法如何组织？证据与局限在哪里？\n\n在这一层记录你的理解。"
                     : "## 从这里开始\n\n写下你的第一句话。\n\n支持代码、表格和 $LaTeX$ 公式。"
@@ -634,143 +714,6 @@ export default function Editor({
             />
           </section>
         )}
-        {preview && (
-          <section className="preview-pane">
-            <div className="pane-label">
-              <span>
-                {isLatex
-                  ? "LATEX PREVIEW"
-                  : doc.kind === "paper" && pdf
-                    ? "PAPER READER"
-                    : "READING PREVIEW"}
-              </span>
-              <span>
-                {isLatex
-                  ? "排版预览"
-                  : doc.kind === "diagram"
-                    ? "图形表达"
-                    : "纸上预览"}
-              </span>
-            </div>
-            {isLatex ? (
-              <Suspense fallback={<p className="muted">正在排版预览…</p>}>
-                <LatexPreview source={doc.body} />
-              </Suspense>
-            ) : doc.kind === "diagram" ? (
-              <Suspense fallback={<p className="muted">正在载入图解…</p>}>
-                <MermaidPreview body={doc.body} />
-              </Suspense>
-            ) : doc.kind === "paper" && pdf ? (
-              <div className="pdf-reader">
-                <object
-                  data={`/api/v1/assets/${pdf.id}/file`}
-                  type="application/pdf"
-                >
-                  <p>
-                    此浏览器无法内嵌 PDF。
-                    <button
-                      className="text-link"
-                      onClick={() =>
-                        void download(`/v1/assets/${pdf.id}/file`, pdf.name)
-                      }
-                    >
-                      下载后阅读
-                    </button>
-                  </p>
-                </object>
-                <p className="caption">
-                  PDF 原文查看 · 页码批注与双语阅读尚未接入
-                </p>
-              </div>
-            ) : (
-              <MarkdownPreview
-                body={
-                  !isLatex && doc.kind === "paper" && tab !== "body"
-                    ? String(
-                        doc.metadata[tab as keyof typeof doc.metadata] || "",
-                      )
-                    : doc.body
-                }
-              />
-            )}
-          </section>
-        )}
-      </div>
-      <div className="editor-bottom">
-        <p>内容保存在本机。保存草稿不会自动公开。</p>
-        <div className="actions">
-          {doc.id && (
-            <>
-              <Button
-                secondary
-                onClick={async () => {
-                  if (dirty) {
-                    notify("请先保存当前修改，再创建版本快照");
-                    return;
-                  }
-                  try {
-                    await api(`/v1/documents/${doc.id}/snapshots`, "POST", {});
-                    notify("版本快照已保留");
-                  } catch (e) {
-                    notify(errorText(e));
-                  }
-                }}
-              >
-                <History size={14} />
-                保留快照
-              </Button>
-              <button
-                className="icon-button danger"
-                aria-label="删除文档"
-                onClick={async () => {
-                  if (!confirm("删除本地文档？已导出的公开文件会保留。"))
-                    return;
-                  try {
-                    await api(`/v1/documents/${doc.id}`, "DELETE");
-                    setDirty(false);
-                    setLocalDirty(false);
-                    await reload();
-                    onBack();
-                  } catch (e) {
-                    notify(errorText(e));
-                  }
-                }}
-              >
-                <Trash2 size={16} />
-              </button>
-            </>
-          )}
-          {["article", "note"].includes(doc.kind) && (
-            <Button
-              secondary
-              onClick={async () => {
-                if (
-                  !confirm("将当前版本写入博客公开目录？提交推送后会对外可见。")
-                )
-                  return;
-                const saved = await save();
-                if (!saved) return;
-                try {
-                  const result = await api<{ message: string }>(
-                    `/v1/documents/${saved.id}/publish`,
-                    "POST",
-                    { expectedVersion: saved.version },
-                  );
-                  setDoc(
-                    await api<ContentDocument>(`/v1/documents/${saved.id}`),
-                  );
-                  await reload();
-                  notify(result.message);
-                } catch (e) {
-                  notify(errorText(e));
-                }
-              }}
-            >
-              <Send size={14} />
-              写入公开目录
-            </Button>
-          )}
-        </div>
       </div>
       {showHistory && (
         <Modal label="版本快照" onClose={() => setShowHistory(false)}>

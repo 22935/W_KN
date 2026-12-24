@@ -77,6 +77,8 @@ test(
     page.on("dialog", (d) => d.accept());
     await mkdir(join(project, "test-results"), { recursive: true });
     const newArticle = async () => {
+      // 顶栏只在首页出现，「新建内容」入口随之只在首页可用。
+      await nav("首页");
       await page.locator(".new-content-button").click();
       await page
         .getByRole("dialog", { name: "新建内容", exact: true })
@@ -84,6 +86,11 @@ test(
         .click();
     };
     const nav = async (name) => {
+      // 编辑区是沉浸式单栏，隐藏侧栏与顶栏，先点返回链接回到主导航。
+      if ((await page.locator(".sidebar").count()) === 0) {
+        await page.locator(".editor-heading .text-link").click();
+        await page.locator(".sidebar").waitFor();
+      }
       if (await page.locator(".mobile-menu").isVisible())
         await page
           .getByRole("button", { name: "打开导航", exact: true })
@@ -191,7 +198,7 @@ test(
       await page.getByRole("button", { name: "清除本月更新筛选" }).click();
       await nav("首页");
     });
-    await t.test("文章写作、公式预览、保存与版本快照", async () => {
+    await t.test("文章写作、公式源码、保存与版本快照", async () => {
       await newArticle();
       await page.getByLabel("文档标题", { exact: true }).fill("砚山验收文章");
       await page
@@ -199,7 +206,11 @@ test(
         .fill(
           '## 可理解的公式\n\n$x^2 + y^2 = z^2$\n\n```python\nprint("hello")\n```',
         );
-      await page.locator(".preview .katex").waitFor();
+      assert.equal(
+        await page.locator(".preview-pane").count(),
+        0,
+        "编辑区不显示预览分栏",
+      );
       await page.getByRole("button", { name: "保存", exact: true }).click();
       await page.getByText("已保存 · v1", { exact: true }).waitFor();
       await page.getByRole("button", { name: "保留快照", exact: true }).click();
@@ -348,10 +359,10 @@ test(
             (b) => b.textContent.trim() === "保存",
           )?.disabled,
       );
-      await page
-        .locator(".preview")
-        .getByText(/变量说明/)
-        .waitFor();
+      assert.match(
+        await page.getByLabel("提示卡内容", { exact: true }).inputValue(),
+        /变量说明/,
+      );
       await page.locator(".notice button").click();
       await page.evaluate(() => scrollTo(0, 0));
       await page.screenshot({
@@ -373,9 +384,10 @@ test(
         .waitFor();
       await page.getByText("已保存 · v1", { exact: true }).waitFor();
       await page.setViewportSize({ width: 375, height: 812 });
-      await page.waitForFunction(
-        () =>
-          document.querySelector(".sidebar").getBoundingClientRect().right <= 1,
+      assert.equal(
+        await page.locator(".sidebar").count(),
+        0,
+        "编辑区隐藏侧栏导航",
       );
       assert.equal(
         await page.evaluate(
@@ -389,10 +401,10 @@ test(
       await page
         .getByRole("button", { name: "撤销画布操作", exact: true })
         .click();
-      await page
-        .locator(".preview")
-        .getByText(/变量说明/)
-        .waitFor();
+      assert.match(
+        await page.getByLabel("提示卡内容", { exact: true }).inputValue(),
+        /变量说明/,
+      );
       await page.screenshot({
         path: join(project, "test-results/yanshan-canvas-mobile.png"),
         fullPage: true,
@@ -462,18 +474,24 @@ test(
         /\/ 3/,
       );
     });
-    await t.test("编辑器插入图解，渲染、保存与重开", async () => {
+    await t.test("编辑器插入图解，保存与重开", async () => {
       // 绘图能力已并入文章编辑器，不再是独立导航。
       await nav("编辑区");
       await page.getByRole("button", { name: /技术博客/ }).click();
       await page.getByLabel("文档标题", { exact: true }).fill("模型训练流程图");
       await page.getByRole("button", { name: "插入图解", exact: true }).click();
-      await page.locator(".preview-pane .mermaid svg, .preview-pane svg").first().waitFor();
+      assert.match(
+        await page.getByLabel("正文源码", { exact: true }).inputValue(),
+        /```mermaid\nflowchart LR/,
+      );
       await page.getByRole("button", { name: "保存", exact: true }).click();
       await page.getByText("已保存 · v1", { exact: true }).waitFor();
       await nav("内容库");
       await page.getByRole("button", { name: /模型训练流程图/ }).click();
-      await page.locator(".preview-pane svg").first().waitFor();
+      assert.match(
+        await page.getByLabel("正文源码", { exact: true }).inputValue(),
+        /```mermaid\nflowchart LR/,
+      );
       await page.screenshot({
         path: join(project, "test-results/yanshan-diagram.png"),
         fullPage: true,

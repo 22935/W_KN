@@ -34,7 +34,16 @@ npm run preview
 
 `npm run build` 同时构建工作台和博客；Pages 部署产物仅为根目录 `dist/`，工作台构建目录 `apps/studio/dist/` 不包含在公开产物中。全文搜索需生产构建生成索引。
 
-修改工作台前端时，先在运行 API 的终端设置 `$env:YANSHAN_DEV_ORIGIN='http://127.0.0.1:5173'` 后启动 `npm run studio`，再另开终端运行 `npm run dev:studio`。Vite 默认代理到 API 的 `4310` 端口；使用启动终端中的 token 在 Vite 地址的 `/#token=...` 登录开发会话，端口变更时同时调整开发代理。正式本机使用由 API 同源托管的构建版。
+### 工作台热更新开发
+
+```powershell
+npm run dev:workbench
+# http://127.0.0.1:5173/（已自动登录，无需复制 token）
+```
+
+一条命令同时启动 API 与 Vite：React 前端通过 Vite HMR 即时更新；`apps/api/` 与 `packages/` 下的源码改动会自动重启 API，并通知浏览器刷新。开发模式下会话 token 固定，后端重启不会让页面掉线。可用 `STUDIO_PORT` 调整 API 端口、`STUDIO_VITE_PORT` 调整前端端口，Vite 代理会自动指向当前 API 端口。
+
+旧的双终端方式仍然可用：先在运行 API 的终端设置 `$env:YANSHAN_DEV_ORIGIN='http://127.0.0.1:5173'` 后启动 `npm run studio`，再另开终端运行 `npm run dev:studio`，并在 Vite 地址使用启动终端中的 token 登录。正式本机使用由 API 同源托管的构建版。
 
 ## 当前可用能力
 

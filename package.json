@@ -16,6 +16,7 @@
     "build:site": "npm run build --workspace=@yanshan/site && node scripts/verify-site.mjs && pagefind --site dist",
     "build:studio": "npm run build --workspace=@yanshan/studio",
     "dev:studio": "npm run dev --workspace=@yanshan/studio",
+    "dev:workbench": "node scripts/dev-workbench.mjs",
     "check:studio": "npm run check --workspace=@yanshan/studio",
     "preview": "npm run preview --workspace=@yanshan/site",
     "check": "astro check && npm run check:studio",
